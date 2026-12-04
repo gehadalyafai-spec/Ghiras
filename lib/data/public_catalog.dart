@@ -13,6 +13,12 @@ class PublicEpisode {
   final Uri audioUri;
   final bool downloadAllowed;
 
+  Map<String, Object> toCacheJson() => {
+    'id': id, 'title': title, 'speaker': speaker, 'description': description,
+    'duration_seconds': durationSeconds, 'download_allowed': downloadAllowed,
+    'category': category, 'series_title': series, 'series_number': seriesNumber,
+  };
+
   bool matches(String query) {
     final normalized = normalizeArabicSearch(query);
     final text = normalizeArabicSearch([title, speaker, category, series, description].join(' '));

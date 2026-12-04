@@ -83,10 +83,7 @@ $doc.Save($manifestPath)
 & $adbPath -s $DeviceId reverse tcp:8787 tcp:8787
 if ($LASTEXITCODE -ne 0) { throw 'adb reverse failed' }
 Write-Host "Starting debug build on $DeviceId using USB loopback."
-try {
-    & flutter run --debug -d $DeviceId --dart-define=GHIRAS_LOCAL_CATALOG=true --dart-define=GHIRAS_CATALOG_URL=http://127.0.0.1:8787 --dart-define=GHIRAS_BACKGROUND_AUDIO=true
-    $code=$LASTEXITCODE
-} finally {
-    & $adbPath -s $DeviceId reverse --remove tcp:8787
-}
-exit $code
+# Keep the mapping for the installed debug app after flutter run exits.
+# Android removes it on disconnect; rerun this script or adb reverse to reconnect.
+& flutter run --debug -d $DeviceId --dart-define=GHIRAS_LOCAL_CATALOG=true --dart-define=GHIRAS_CATALOG_URL=http://127.0.0.1:8787 --dart-define=GHIRAS_BACKGROUND_AUDIO=true
+exit $LASTEXITCODE

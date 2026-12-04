@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/public_catalog.dart';
+import '../data/public_catalog_cache.dart';
 import 'ghiras_design.dart';
 
 class PublicCatalogPage extends StatefulWidget {
@@ -13,6 +14,9 @@ class PublicCatalogPage extends StatefulWidget {
 }
 class _PublicCatalogPageState extends State<PublicCatalogPage> {
   final _items = <PublicEpisode>[];
+  final _cache = PublicCatalogCache();
+  bool _cached = false;
+  DateTime? _savedAt;
   int? _next = 1;
   bool _loading = false;
   String? _error;
@@ -25,7 +29,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       (_items.map(field).where((value) => value.isNotEmpty).toSet().toList()..sort());
 
   Future<void> _download(PublicEpisode item) async {
-    if (_downloading != null) return;
+    if (_downloading != null || _cached || _error != null || _loading) return;
     setState(() { _downloading = item.id; _progress = null; });
     try {
       await widget.onDownload(item, (value) {
@@ -42,8 +46,23 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_initialize());
   }
+  Future<void> _initialize() async {
+    setState(() => _loading = true);
+    final cached = await _cache.read(widget.catalog.origin);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (cached != null) {
+        _items.addAll(cached.items);
+        _savedAt = cached.savedAt;
+        _cached = true;
+      }
+    });
+    await _load(reset: true);
+  }
+
   Future<void> _load({bool reset = false}) async {
     if (_loading || _downloading != null) return;
     final page = reset ? 1 : _next;
@@ -62,13 +81,23 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         final existing = _items.map((e) => e.id).toSet();
         _items.addAll(result.items.where((e) => existing.add(e.id)));
         _next = result.nextPage;
+        _cached = false;
+        if (page == 1 || _savedAt == null) _savedAt = DateTime.now();
       });
+      try {
+        await _cache.write(widget.catalog.origin, _items, _savedAt!);
+      } catch (error) {
+        debugPrint('[Ghiras/cache] $error');
+      }
     } catch (error) {
       debugPrint('[Ghiras/catalog] $error');
       if (mounted) {
-        setState(() => _error = widget.catalog.isLocalDevelopment
-          ? 'تعذر الاتصال بالخادم المحلي. تأكد من تشغيله وتوصيل USB ثم أعد المحاولة.'
-          : 'تعذر الاتصال بالمكتبة. تحقق من الإنترنت وأعد المحاولة.');
+        setState(() {
+          _cached = _items.isNotEmpty;
+          _error = widget.catalog.isLocalDevelopment
+            ? 'تعذر الاتصال بالخادم المحلي. تأكد من تشغيله وتوصيل USB ثم أعد المحاولة.'
+            : 'تعذر الاتصال بالمكتبة. تحقق من الإنترنت وأعد المحاولة.';
+        });
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -119,6 +148,13 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           const Text('جارٍ تنزيل الصوتية، يُرجى إبقاء التطبيق مفتوحًا.'),
           LinearProgressIndicator(value: _progress),
         ],
+        if (_cached) ...[
+          Card(child: ListTile(
+            leading: const Icon(Icons.cloud_off_outlined),
+            title: const Text('نسخة محفوظة من المكتبة'),
+            subtitle: Text('قد لا تعكس أحدث المحتوى. يمكن تشغيل المنزّل فقط حتى يعود الاتصال. آخر تحديث: ${_savedAt?.toLocal().toString().split('.').first ?? 'غير معروف'}'),
+          )),
+        ],
         if (_error != null) ...[
           Text(_error!),
           TextButton(onPressed: _loading || _downloading != null ? null : () => _load(reset: true), child: const Text('إعادة المحاولة')),
@@ -133,12 +169,12 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
             subtitle: Text([if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (widget.isDownloaded(item)) const Icon(Icons.download_done, semanticLabel: 'تم التنزيل')
-              else if (item.downloadAllowed) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
-              const Icon(Icons.play_circle_outline),
+              else if (item.downloadAllowed && !_cached && _error == null) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null || _loading ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
+              Icon(_cached && !widget.isDownloaded(item) ? Icons.cloud_off_outlined : Icons.play_circle_outline),
             ]),
-            onTap: _downloading != null ? null : () => Navigator.pop(context, item),
+            onTap: _downloading != null || (_cached && !widget.isDownloaded(item)) ? null : () => Navigator.pop(context, item),
           )),
-        if (!_loading && _error == null && _next != null)
+        if (!_loading && !_cached && _error == null && _next != null)
           OutlinedButton(onPressed: _downloading != null ? null : () => _load(), child: const Text('عرض المزيد')),
       ],
     )),
