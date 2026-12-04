@@ -11,6 +11,7 @@ import 'design/settings_page.dart';
 import 'data/arabic_search.dart';
 import 'data/listening_queue.dart';
 import 'data/public_resume.dart';
+import 'data/public_activity.dart';
 import 'design/listening_lists_page.dart';
 import 'data/public_catalog.dart';
 import 'design/public_catalog_page.dart';
@@ -91,6 +92,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   final _library = <LocalEpisode>[];
   AppPreferences _preferences = const AppPreferences();
   final _favorites = <String>{};
+  final _publicActivity = PublicActivity();
   AudioPlayer? _player;
   LocalEpisode? _current;
   int _tab = 0;
@@ -140,6 +142,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       setState(() {
         _library.addAll(saved.episodes);
         _favorites.addAll(saved.favorites);
+        _publicActivity.restore(saved.publicActivity);
         _positions.addAll(saved.positions);
         _recent.addAll(saved.recent);
         _notes.addAll(saved.notes);
@@ -170,6 +173,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     episodes: List.of(_library), favorites: Set.of(_favorites),
     positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
     listeningLists: List.of(_lists), preferences: _preferences,
+    publicActivity: _publicActivity.entries,
   );
 
   void _showSettings() {
@@ -190,6 +194,25 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
 
   String _positionKey(LocalEpisode episode) => _isRemote(episode)
       ? PublicResume.keyFor(episode.path) ?? episode.id : episode.id;
+
+  PublicActivityEntry? _activityForLocal(LocalEpisode item, Duration? duration) {
+    final url = _isRemote(item) ? item.path : item.downloadKey;
+    if (PublicResume.keyFor(url) == null) return null;
+    return PublicActivityEntry(url: url, title: item.title, speaker: item.speaker,
+      category: item.category, durationSeconds: (duration?.inSeconds ?? 0).clamp(0, 86400).toInt());
+  }
+
+  bool _togglePublicFavorite(PublicActivityEntry entry) {
+    if (!_storeReady || _busy) return false;
+    final changed = _publicActivity.toggle(entry);
+    if (changed) {
+      setState(() {});
+      unawaited(_saveLibrary());
+    } else {
+      _message('وصلت إلى الحد الأقصى للمفضلة العامة (500 صوتية).');
+    }
+    return changed;
+  }
 
   int _publicPosition(PublicCatalog catalog, PublicEpisode episode) {
     for (final local in _library) {
@@ -218,6 +241,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         isDownloaded: (episode) => _library.any((local) => local.downloadKey == catalog.downloadKey(episode)),
         onDownload: (episode, progress) => _downloadPublic(catalog, episode, progress),
         positionMs: (episode) => _publicPosition(catalog, episode),
+        activity: _publicActivity,
+        onToggleFavorite: _togglePublicFavorite,
+        onClearHistory: () {
+          _publicActivity.clearHistory(catalog.origin.origin);
+          unawaited(_saveLibrary());
+        },
       ),
     ));
     if (!mounted || selected == null || selected.episodes.isEmpty || _busy || _advancing) return;
@@ -265,6 +294,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         episodes: [..._library, saved], favorites: Set.of(_favorites),
         positions: positions, recent: List.of(_recent), notes: List.of(_notes),
         listeningLists: List.of(_lists), preferences: _preferences,
+        publicActivity: _publicActivity.entries,
       );
       await _store.save(updated);
       committed = true;
@@ -556,6 +586,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       debugPrint('[Ghiras/audio] source ready: ${active.duration}');
       setState(() {
         _current = episode;
+        final activity = _activityForLocal(episode, total);
+        if (activity != null) _publicActivity.played(activity);
         if (!_isRemote(episode)) {
           _recent.remove(episode.id);
           _recent.insert(0, episode.id);
@@ -772,6 +804,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                 tooltip: focusMode ? 'إنهاء الخلوة' : 'وضع الخلوة',
                 onPressed: () => updatePage(() => focusMode = !focusMode),
                 icon: Icon(focusMode ? Icons.visibility_outlined : Icons.nights_stay_outlined, color: _gold),
+              ),
+              if (_isRemote(episode)) IconButton(
+                tooltip: 'المفضلة العامة',
+                onPressed: _busy ? null : () {
+                  final entry = _activityForLocal(episode, player.duration);
+                  if (entry != null && _togglePublicFavorite(entry)) updatePage(() {});
+                },
+                icon: Icon(_publicActivity.isFavorite(episode.path) ? Icons.favorite : Icons.favorite_border, color: _gold),
               ),
               if (!_isRemote(episode)) IconButton(
                 tooltip: 'المفضلة',
@@ -1074,6 +1114,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         notes: _notes.where((note) => note.episodeId != episode.id).toList(),
         listeningLists: _lists.map((list) => list.copyWith(episodeIds: list.episodeIds.where((id) => id != episode.id).toList())).toList(),
         preferences: _preferences,
+        publicActivity: _publicActivity.entries,
       );
       // Commit metadata before removing the private copy.
       await _store.save(snapshot);

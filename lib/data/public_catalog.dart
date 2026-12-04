@@ -207,6 +207,16 @@ class PublicCatalog {
     }
   }
 
+  Future<PublicEpisode?> fetchEpisode(String id) async {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(id)) throw ArgumentError.value(id);
+    final data = await _discoveryJson('/v1/episode', {'id': id});
+    final items = data['items'] as List;
+    if (items.isEmpty) return null;
+    final item = PublicEpisode.fromJson(items.single as Map<String, dynamic>, origin);
+    if (item.id != id) throw const FormatException('Unexpected episode');
+    return item;
+  }
+
   Future<List<PublicEpisode>> fetchFeatured() async {
     final data = await _discoveryJson('/v1/featured', {});
     return (data['items'] as List).take(12).whereType<Map<String, dynamic>>()

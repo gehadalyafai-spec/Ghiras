@@ -187,6 +187,12 @@ export default {async fetch(request,env){
     if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     if(path.startsWith('/admin/api/'))return await admin(request,env,path);
     if(path==='/v1/health'&&request.method==='GET')return json({ok:true,version:1});
+    if(path==='/v1/episode'&&request.method==='GET'){
+      const id=url.searchParams.get('id')||'';
+      if(!idPattern.test(id))return error('invalid episode',400);
+      const row=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE e.id=? AND '+visible).bind(id).first();
+      return json({items:row?[publicEpisode(row)]:[]});
+    }
     if(path==='/v1/featured'&&request.method==='GET'){
       return json({items:(await selectedEpisodes(env.DB,visible,publicFields)).map(publicEpisode)});
     }

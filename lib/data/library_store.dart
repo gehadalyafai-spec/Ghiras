@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:path_provider/path_provider.dart';
 import 'app_preferences.dart';
 import 'public_resume.dart';
+import 'public_activity.dart';
 
 class LocalEpisode {
   const LocalEpisode(this.title, this.path, this.id, {
@@ -50,7 +51,7 @@ class ListeningList {
 }
 
 class LibrarySnapshot {
-  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const [], this.listeningLists = const [], this.preferences = const AppPreferences()});
+  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const [], this.listeningLists = const [], this.preferences = const AppPreferences(), this.publicActivity = const []});
   final List<LocalEpisode> episodes;
   final Set<String> favorites;
   final Map<String, int> positions;
@@ -58,12 +59,14 @@ class LibrarySnapshot {
   final List<ListeningNote> notes;
   final List<ListeningList> listeningLists;
   final AppPreferences preferences;
+  final List<PublicActivityEntry> publicActivity;
   Map<String, Object> toJson() => {
     'version': 1, 'episodes': episodes.map((e) => e.toJson()).toList(),
     'favorites': favorites.toList(), 'positions': positions, 'recent': recent,
     'notes': notes.map((note) => note.toJson()).toList(),
     'listeningLists': listeningLists.map((list) => list.toJson()).toList(),
     'preferences': preferences.toJson(),
+    'publicActivity': publicActivity.map((item) => item.toJson()).toList(),
   };
 }
 
@@ -163,7 +166,12 @@ class DiskLibraryStore implements LibraryStore {
           episodeIds: entries.whereType<String>().where(ids.contains).toSet().toList()));
       }
     }
-    return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions,
+    final activity = PublicActivity();
+    final rawActivity = data['publicActivity'];
+    if (rawActivity is List) {
+      activity.restore(rawActivity.take(700).map(PublicActivityEntry.fromJson).whereType<PublicActivityEntry>());
+    }
+    return LibrarySnapshot(publicActivity: activity.entries, episodes: episodes, favorites: favorites, positions: positions,
       recent: recent, notes: notes, listeningLists: listeningLists,
       preferences: AppPreferences.fromJson(data['preferences']));
   }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/public_catalog.dart';
+import '../data/public_activity.dart';
+import 'public_activity_page.dart';
 import '../data/public_catalog_cache.dart';
 import 'ghiras_design.dart';
 import 'public_directory_page.dart';
@@ -15,9 +17,12 @@ class PublicPlaybackSelection {
 }
 
 class PublicCatalogPage extends StatefulWidget {
-  const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload, this.positionMs});
+  const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload, this.positionMs, this.activity, this.onToggleFavorite, this.onClearHistory});
   final PublicCatalog catalog;
   final int Function(PublicEpisode)? positionMs;
+  final PublicActivity? activity;
+  final bool Function(PublicActivityEntry)? onToggleFavorite;
+  final VoidCallback? onClearHistory;
   final bool Function(PublicEpisode) isDownloaded;
   final Future<void> Function(PublicEpisode, void Function(double?)) onDownload;
   @override
@@ -213,6 +218,24 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
     }
   }
 
+  PublicActivityEntry _activityEntry(PublicEpisode item) => PublicActivityEntry(
+    url: item.audioUri.toString(), title: item.title, speaker: item.speaker,
+    category: item.category, durationSeconds: item.durationSeconds);
+
+  Future<void> _browseActivity(bool favorites) async {
+    final activity = widget.activity, toggle = widget.onToggleFavorite, clear = widget.onClearHistory;
+    if (_downloading != null || activity == null || toggle == null || clear == null) return;
+    final item = await Navigator.of(context).push<PublicEpisode>(MaterialPageRoute(builder: (_) => PublicActivityPage(
+      catalog: widget.catalog, activity: activity, favorites: favorites, isDownloaded: widget.isDownloaded,
+      onToggleFavorite: toggle, onClearHistory: clear)));
+    if (!mounted) return;
+    if (item != null) {
+      _playSingle(item);
+    } else {
+      setState(() {});
+    }
+  }
+
   void _playSingle(PublicEpisode episode) => Navigator.pop(context, PublicPlaybackSelection.single(episode));
 
   int _position(PublicEpisode item) => (widget.positionMs?.call(item) ?? 0).clamp(0, item.durationSeconds * 1000).toInt();
@@ -259,6 +282,15 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         const Text('مجالس مختارة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Text(widget.catalog.isLocalDevelopment ? 'وضع اختبار محلي عبر USB — لا توجد خدمة سحابية متصلة.' : 'صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
+        if (widget.activity != null) ...[
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            ActionChip(avatar: const Icon(Icons.favorite_border), label: const Text('المفضلة العامة'),
+              onPressed: _downloading == null ? () => _browseActivity(true) : null),
+            ActionChip(avatar: const Icon(Icons.history), label: const Text('سجل الاستماع'),
+              onPressed: _downloading == null ? () => _browseActivity(false) : null),
+          ]),
+        ],
         if (!_cached && _error == null && !_loading && _downloading == null) ...[
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -362,6 +394,11 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
             ]),
             onTap: _downloading != null || ((_loading || _cached) && !widget.isDownloaded(item)) ? null : () => _playSingle(item),
           ),
+            if (widget.onToggleFavorite != null) Align(alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(onPressed: _downloading != null ? null : () {
+                if (widget.onToggleFavorite!(_activityEntry(item))) setState(() {});
+              }, icon: Icon(widget.activity?.isFavorite(item.audioUri.toString()) == true ? Icons.favorite : Icons.favorite_border),
+                label: Text(widget.activity?.isFavorite(item.audioUri.toString()) == true ? 'في المفضلة' : 'حفظ في المفضلة'))),
             if (position > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: LinearProgressIndicator(value: position / (item.durationSeconds * 1000),
                 semanticsLabel: 'تقدم الاستماع')),
