@@ -7,16 +7,18 @@ import 'library_store.dart';
 class PublicEpisode {
   const PublicEpisode({required this.id, required this.title, required this.speaker,
     required this.description, required this.durationSeconds, required this.audioUri,
-    required this.downloadAllowed, this.category = '', this.series = '', this.seriesNumber = 0});
+    required this.downloadAllowed, this.coverUri, this.category = '', this.series = '', this.seriesNumber = 0});
   final String id, title, speaker, description, category, series;
   final int durationSeconds, seriesNumber;
   final Uri audioUri;
+  final Uri? coverUri;
   final bool downloadAllowed;
 
   Map<String, Object> toCacheJson() => {
     'id': id, 'title': title, 'speaker': speaker, 'description': description,
     'duration_seconds': durationSeconds, 'download_allowed': downloadAllowed,
     'category': category, 'series_title': series, 'series_number': seriesNumber,
+    'has_cover': coverUri != null,
   };
 
   bool matches(String query) {
@@ -38,6 +40,7 @@ class PublicEpisode {
       description: row['description'] is String ? row['description'] as String : '',
       durationSeconds: duration, audioUri: origin.resolve('/v1/audio/$id'),
       downloadAllowed: row['download_allowed'] == true,
+      coverUri: row['has_cover'] == true ? origin.resolve('/v1/cover/$id') : null,
       category: row['category'] is String ? row['category'] as String : '',
       series: row['series_title'] is String ? row['series_title'] as String : '',
       seriesNumber: row['series_number'] is int && (row['series_number'] as int) >= 1 && (row['series_number'] as int) <= 9999 ? row['series_number'] as int : 0);

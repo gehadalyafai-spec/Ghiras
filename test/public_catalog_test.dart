@@ -59,6 +59,18 @@ void main() {
     expect(entry.filter(PublicDirectoryKind.categories).parameters, {'category': 'زاد'});
     expect(() => PublicDirectoryEntry.fromJson({'name': '', 'speaker': '', 'total': 0, 'seconds': 0}), throwsFormatException);
   });
+  test('cover metadata uses only catalog origin and survives cache serialization', () {
+    final origin = Uri.parse('https://catalog.example');
+    final item = PublicEpisode.fromJson({
+      'id': 'one', 'title': 'درس', 'duration_seconds': 120, 'has_cover': true,
+      'cover_url': 'https://untrusted.example/image',
+    }, origin);
+    expect(item.coverUri, origin.resolve('/v1/cover/one'));
+    expect(PublicEpisode.fromJson(item.toCacheJson(), origin).coverUri, item.coverUri);
+    expect(PublicEpisode.fromJson({
+      'id': 'two', 'title': 'درس', 'duration_seconds': 120,
+    }, origin).coverUri, isNull);
+  });
   test('unsafe IDs and non-HTTPS origins rejected', () {
     expect(() => PublicCatalog(Uri.parse('http://catalog.example')), throwsFormatException);
     expect(() => PublicCatalog(Uri.parse('https://user:pass@catalog.example')), throwsFormatException);

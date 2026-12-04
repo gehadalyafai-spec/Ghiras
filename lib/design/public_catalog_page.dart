@@ -4,6 +4,15 @@ import '../data/public_catalog.dart';
 import '../data/public_catalog_cache.dart';
 import 'ghiras_design.dart';
 import 'public_directory_page.dart';
+import 'public_episode_cover.dart';
+
+class PublicPlaybackSelection {
+  PublicPlaybackSelection.single(PublicEpisode episode) : episodes = [episode], name = null;
+  PublicPlaybackSelection.series(String title, Iterable<PublicEpisode> items)
+    : name = title, episodes = List.unmodifiable(items);
+  final List<PublicEpisode> episodes;
+  final String? name;
+}
 
 class PublicCatalogPage extends StatefulWidget {
   const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload});
@@ -174,6 +183,8 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
+  void _playSingle(PublicEpisode episode) => Navigator.pop(context, PublicPlaybackSelection.single(episode));
+
   String _duration(int seconds) => seconds < 60 ? '$seconds ثانية' : '${seconds ~/ 60} دقيقة';
 
   Widget _filter(String label, String? value, List<String> values, ValueChanged<String?> onChanged) =>
@@ -220,9 +231,9 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
                 itemBuilder: (context, index) {
                   final item = _featured[index];
                   return SizedBox(width: 142, child: InkWell(
-                    borderRadius: BorderRadius.circular(16), onTap: () => Navigator.pop(context, item),
+                    borderRadius: BorderRadius.circular(16), onTap: () => _playSingle(item),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 142, height: 142, child: GhirasArtwork(seed: item.id, category: item.category)),
+                      SizedBox(width: 142, height: 142, child: PublicEpisodeCover(episode: item, online: true)),
                       const SizedBox(height: 8),
                       Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
@@ -275,9 +286,17 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         if (!_loading && _error == null && _items.isEmpty)
           Padding(padding: const EdgeInsets.all(24), child: Text(_applied.isEmpty ? 'لا توجد صوتيات منشورة حتى الآن.' : 'لا توجد نتائج مطابقة للبحث.')),
         if (!_loading && _items.isNotEmpty && visible.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد نتائج مطابقة في القائمة الحالية.')),
+        if (_applied.series != null && visible.isNotEmpty && !_loading && _downloading == null &&
+            !_cached && _error == null) ...[
+          FilledButton.icon(onPressed: () => Navigator.pop(context,
+            PublicPlaybackSelection.series(_applied.series!, visible)),
+            icon: const Icon(Icons.playlist_play),
+            label: Text('تشغيل الدروس المعروضة بالتتابع (${visible.length})')),
+          if (_next != null) const Text('اضغط عرض المزيد أولًا لإضافة بقية الدروس إلى القائمة.'),
+        ],
         for (final item in visible)
           Card(elevation: 0, child: ListTile(
-            leading: SizedBox(width: 46, height: 46, child: GhirasArtwork(seed: item.id, category: item.category)),
+            leading: SizedBox(width: 46, height: 46, child: PublicEpisodeCover(episode: item, online: !_cached && _error == null && !_loading)),
             title: Text(item.title),
             subtitle: Text([if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -285,7 +304,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
               else if (item.downloadAllowed && !_cached && _error == null) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null || _loading ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
               Icon(_cached && !widget.isDownloaded(item) ? Icons.cloud_off_outlined : Icons.play_circle_outline),
             ]),
-            onTap: _downloading != null || ((_loading || _cached) && !widget.isDownloaded(item)) ? null : () => Navigator.pop(context, item),
+            onTap: _downloading != null || ((_loading || _cached) && !widget.isDownloaded(item)) ? null : () => _playSingle(item),
           )),
         if (!_loading && !_cached && _error == null && _next != null)
           OutlinedButton(onPressed: _downloading != null ? null : () => _load(), child: const Text('عرض المزيد')),

@@ -103,6 +103,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   final _notes = <ListeningNote>[];
   final _lists = <ListeningList>[];
   final _queue = ListeningQueue();
+  final _publicQueueEntries = <String, LocalEpisode>{};
   final _playerRevision = ValueNotifier<int>(0);
   bool _advancing = false;
   bool _editingLists = false;
@@ -199,23 +200,39 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       _message('عنوان المكتبة العامة غير صالح.');
       return;
     }
-    final selected = await Navigator.of(context).push<PublicEpisode>(MaterialPageRoute<PublicEpisode>(
+    final selected = await Navigator.of(context).push<PublicPlaybackSelection>(MaterialPageRoute<PublicPlaybackSelection>(
       builder: (_) => PublicCatalogPage(
         catalog: catalog,
         isDownloaded: (episode) => _library.any((local) => local.downloadKey == catalog.downloadKey(episode)),
         onDownload: (episode, progress) => _downloadPublic(catalog, episode, progress),
       ),
     ));
-    if (!mounted || selected == null) return;
-    for (final local in _library) {
-      if (local.downloadKey == catalog.downloadKey(selected)) {
-        await _open(local);
-        return;
+    if (!mounted || selected == null || selected.episodes.isEmpty || _busy || _advancing) return;
+    LocalEpisode resolve(PublicEpisode episode) {
+      for (final local in _library) {
+        if (local.downloadKey == catalog.downloadKey(episode)) return local;
       }
+      return LocalEpisode(episode.title, episode.audioUri.toString(),
+        'remote:${episode.id}', speaker: episode.speaker, category: episode.category,
+        series: episode.series, seriesNumber: episode.seriesNumber);
     }
-    await _open(LocalEpisode(selected.title, selected.audioUri.toString(),
-      'remote:${selected.id}', speaker: selected.speaker, category: selected.category,
-      series: selected.series, seriesNumber: selected.seriesNumber), atMs: 0);
+    final episodes = selected.episodes.map(resolve).toList();
+    if (selected.name == null) {
+      final episode = episodes.first;
+      await _open(episode, atMs: _isRemote(episode) ? 0 : null);
+      return;
+    }
+    _publicQueueEntries
+      ..clear()
+      ..addEntries(episodes.where(_isRemote).map((episode) => MapEntry(episode.id, episode)));
+    _queue.start(selected.name!, episodes.map((episode) => episode.id));
+    _advancing = true;
+    try {
+      await _open(episodes.first, atMs: 0, queued: true, showPlayer: false);
+      if (mounted && _current != null) _showPlayer();
+    } finally {
+      _advancing = false;
+    }
   }
 
   Future<void> _downloadPublic(PublicCatalog catalog, PublicEpisode episode, void Function(double?) progress) async {
@@ -396,6 +413,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     if (_busy || _advancing || !mounted) return;
     final ids = episodeIds.where((id) => _episodeById(id) != null).toList();
     if (ids.isEmpty) return;
+    _publicQueueEntries.clear();
     _queue.start(name, ids);
     _advancing = true;
     try {
@@ -414,12 +432,13 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final nextId = _queue.nextAfter(current.id);
     if (nextId == null) {
       _queue.clear();
+      _publicQueueEntries.clear();
       _playerRevision.value++;
       if (mounted) setState(() {});
       return;
     }
-    final next = _episodeById(nextId);
-    if (next == null) { _queue.remove(nextId); return; }
+    final next = _episodeById(nextId) ?? _publicQueueEntries[nextId];
+    if (next == null) { _queue.clear(); _publicQueueEntries.clear(); return; }
     _advancing = true;
     try {
       await _open(next, atMs: 0, queued: true, showPlayer: false);
@@ -430,7 +449,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
 
   Future<void> _open(LocalEpisode episode, {int? atMs, bool queued = false, bool showPlayer = true}) async {
     if (_busy) return;
-    if (!queued) _queue.clear();
+    if (!queued) {
+      _queue.clear();
+      _publicQueueEntries.clear();
+    }
     if (_current?.id == episode.id && _player != null && _audioError == null) {
       if (atMs != null) {
         try {
