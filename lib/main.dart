@@ -79,6 +79,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   Timer? _sleepTimer;
   DateTime? _sleepUntil;
   int _libraryFilter = 0;
+  String? _categoryFilter;
+  int _sortMode = 0;
   String? _audioError;
   LocalEpisode? _failedEpisode;
   StreamSubscription<PlayerException>? _audioErrors;
@@ -116,20 +118,22 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   Future<void> _saveLibrary() async {
     if (!_storeReady) return;
     try {
-      await _store.save(LibrarySnapshot(
-        episodes: List.of(_library), favorites: Set.of(_favorites),
-        positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
-      ));
+      await _store.save(_snapshot());
     } catch (error) {
       debugPrint('[Ghiras/storage] save: $error');
       _message('تعذر حفظ المكتبة. تحقق من مساحة التخزين.');
     }
   }
 
+  LibrarySnapshot _snapshot() => LibrarySnapshot(
+    episodes: List.of(_library), favorites: Set.of(_favorites),
+    positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
+  );
+
   void _checkpoint({bool force = false}) {
     final episode = _current;
     final player = _player;
-    if (episode == null || player == null || !_storeReady) return;
+    if (episode == null || player == null || !_storeReady || _busy) return;
     final position = player.processingState == ProcessingState.completed ? 0 : player.position.inMilliseconds;
     final previous = _positions[episode.id] ?? 0;
     if (!force && (position - previous).abs() < 4000) return;
@@ -215,7 +219,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
-      setState(() { _tab = 1; _libraryFilter = 0; });
+      setState(() { _tab = 1; _libraryFilter = 0; _categoryFilter = null; });
       _message('أضيفت $added ملفات محلية${failed > 0 ? '، وتعذر إضافة $failed' : ''}');
     } catch (error) {
       debugPrint('[Ghiras/storage] picker: $error');
@@ -652,19 +656,138 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     );
   }
 
+  void _openCategory(String category) {
+    setState(() {
+      _categoryFilter = category;
+      _libraryFilter = 0;
+      _tab = 1;
+    });
+  }
+
+  Future<void> _editEpisode(LocalEpisode episode) async {
+    if (_busy) return;
+    var title = episode.title;
+    var speaker = episode.speaker;
+    var category = episode.category;
+    final result = await showDialog<LocalEpisode>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, updateDialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('بيانات الصوتية'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(initialValue: title, maxLength: 150, onChanged: (value) => updateDialog(() => title = value),
+            decoration: const InputDecoration(labelText: 'عنوان الصوتية')),
+          TextFormField(initialValue: speaker, maxLength: 100, onChanged: (value) => speaker = value,
+            decoration: const InputDecoration(labelText: 'اسم المتحدث (اختياري)')),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: GhirasCategories.entries.any((entry) => entry.$1 == category) ? category : '',
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'المجال'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('غير مصنفة')),
+              for (final entry in GhirasCategories.entries)
+                DropdownMenuItem(value: entry.$1, child: Text(entry.$1, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (value) => updateDialog(() => category = value ?? ''),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(onPressed: title.trim().isEmpty ? null : () => Navigator.pop(dialogContext,
+            episode.withDetails(title: title.trim(), speaker: speaker.trim(), category: category)),
+            child: const Text('حفظ')),
+        ],
+      )),
+    );
+    if (!mounted || result == null || _busy) return;
+    final index = _library.indexWhere((e) => e.id == episode.id);
+    if (index < 0) return;
+    setState(() {
+      _library[index] = result;
+      if (_current?.id == result.id) _current = result;
+    });
+    await _saveLibrary();
+  }
+
+  Future<void> _deleteEpisode(LocalEpisode episode) async {
+    if (_busy || !_storeReady) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف الصوتية؟'),
+        content: Text('سيُحذف «${episode.title}» من غراس، مع فوائده وموضع استماعه. الملف الأصلي خارج التطبيق لن يُحذف.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _busy) return;
+    _checkpoint(force: true);
+    setState(() => _busy = true);
+    try {
+      if (_current?.id == episode.id) {
+        final player = _player;
+        if (player != null) await player.stop().timeout(_loadLimit);
+        if (!mounted) return;
+        setState(() { _current = null; _audioError = null; _failedEpisode = null; });
+      }
+      final snapshot = LibrarySnapshot(
+        episodes: _library.where((e) => e.id != episode.id).toList(),
+        favorites: Set.of(_favorites)..remove(episode.id),
+        positions: Map.of(_positions)..remove(episode.id),
+        recent: _recent.where((id) => id != episode.id).toList(),
+        notes: _notes.where((note) => note.episodeId != episode.id).toList(),
+      );
+      // Commit metadata before removing the private copy.
+      await _store.save(snapshot);
+      if (!mounted) return;
+      setState(() {
+        _library.removeWhere((e) => e.id == episode.id);
+        _favorites.remove(episode.id);
+        _positions.remove(episode.id);
+        _recent.remove(episode.id);
+        _notes.removeWhere((n) => n.episodeId == episode.id);
+        if (_failedEpisode?.id == episode.id) { _failedEpisode = null; _audioError = null; }
+      });
+      try {
+        await _store.deleteAudio(episode.id);
+        _message('حُذفت الصوتية من غراس');
+      } catch (error) {
+        debugPrint('[Ghiras/storage] delete private copy: $error');
+        _message('حُذفت من الفهرس، لكن تعذر تحرير مساحة الملف.');
+      }
+    } catch (error) {
+      debugPrint('[Ghiras/storage] delete: $error');
+      _message('تعذر حذف الصوتية. لم يُحذف الملف الأصلي.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _explore() => ListView(
     key: const PageStorageKey('explore-scroll'),
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-    children: const [
-      Text('استكشف غِراس', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _pine)),
-      SizedBox(height: 8),
-      Text('تصفّح أبواب الخير بحسب ما يحتاجه قلبك.'),
-      SizedBox(height: 22),
-      GhirasCategories(),
-      SizedBox(height: 24),
-      Text('المتحدثون والسلاسل', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _pine)),
-      SizedBox(height: 8),
-      Text('ستظهر هنا السلاسل والمتحدثون بعد اعتماد المكتبة الصوتية.'),
+    children: [
+      const Text('استكشف غِراس', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _pine)),
+      const SizedBox(height: 8),
+      const Text('تصفّح أبواب الخير بحسب ما يحتاجه قلبك.'),
+      const SizedBox(height: 22),
+      GhirasCategories(onSelected: _openCategory),
+      const SizedBox(height: 24),
+      const Text('المتحدثون في مكتبتي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _pine)),
+      const SizedBox(height: 8),
+      if (_library.every((e) => e.speaker.isEmpty))
+        const Text('أضف اسم المتحدث من بيانات الصوتية لتصفّح تسجيلاته هنا.')
+      else
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final speaker in _library.map((e) => e.speaker).where((s) => s.isNotEmpty).toSet())
+            ActionChip(avatar: const Icon(Icons.person_outline, size: 18), label: Text(speaker), onPressed: () {
+              _searchController.text = speaker;
+              setState(() { _query = speaker; _tab = 2; });
+            }),
+        ]),
     ],
   );
 
@@ -707,7 +830,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       const SizedBox(height: 30),
       GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: () => _selectTab(3)),
       const SizedBox(height: 12),
-      const GhirasCategories(compact: true),
+      GhirasCategories(compact: true, onSelected: _openCategory),
       const SizedBox(height: 22),
       GhirasSection(title: 'مكتبتي المحلية', subtitle: 'ملفاتك الصوتية على هذا الجهاز', action: 'عرض الكل', onAction: () => _selectTab(1)),
       const SizedBox(height: 12),
@@ -723,14 +846,18 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   Widget _libraryPage(bool search) {
     final query = normalizeArabicSearch(_query);
     final episodes = _library.where((item) => search
-      ? normalizeArabicSearch(item.title).contains(query)
-      : switch (_libraryFilter) {
+      ? normalizeArabicSearch('${item.title} ${item.speaker} ${item.category}').contains(query)
+      : (_categoryFilter == null || item.category == _categoryFilter) && (switch (_libraryFilter) {
           1 => _favorites.contains(item.id),
           2 => _recent.contains(item.id),
           _ => true,
-        }).toList();
+        })).toList();
     if (!search && _libraryFilter == 2) {
       episodes.sort((a, b) => _recent.indexOf(a.id).compareTo(_recent.indexOf(b.id)));
+    } else if (_sortMode == 1) {
+      episodes.sort((a, b) => normalizeArabicSearch(a.title).compareTo(normalizeArabicSearch(b.title)));
+    } else {
+      episodes.setAll(0, episodes.reversed.toList());
     }
     return ListView(
       key: PageStorageKey(search ? 'search-scroll' : 'library-scroll'),
@@ -744,7 +871,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'اسم الملف الصوتي',
+              hintText: 'العنوان أو المتحدث أو المجال',
               border: InputBorder.none,
             ),
           )
@@ -755,6 +882,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             ChoiceChip(label: const Text('الأخيرة'), selected: _libraryFilter == 2, onSelected: (_) => setState(() => _libraryFilter = 2)),
           ]),
         if (!search) ...[
+          if (_categoryFilter != null) Align(alignment: AlignmentDirectional.centerStart, child: InputChip(label: Text(_categoryFilter!), onDeleted: () => setState(() => _categoryFilter = null))),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Text('${episodes.length} صوتية')),
+            PopupMenuButton<int>(tooltip: 'ترتيب الصوتيات', initialValue: _sortMode, onSelected: (v) => setState(() => _sortMode = v), itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('الأحدث إضافة')), PopupMenuItem(value: 1, child: Text('حسب العنوان'))], icon: const Icon(Icons.sort)),
+          ]),
           const SizedBox(height: 12),
           Card(
             color: const Color(0xFFE6EAE0),
@@ -797,16 +930,36 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     child: ListTile(
       leading: SizedBox(width: 48, height: 48, child: GhirasArtwork(seed: episode.id)),
       title: Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text((_positions[episode.id] ?? 0) > 0 ? 'استكمال من ${_PlayerPanel._time(Duration(milliseconds: _positions[episode.id]!))}' : 'ملف محلي'),
+      subtitle: Text([
+        if (episode.speaker.isNotEmpty) episode.speaker,
+        if (episode.category.isNotEmpty) episode.category,
+        if ((_positions[episode.id] ?? 0) > 0)
+          'استكمال من ${_PlayerPanel._time(Duration(milliseconds: _positions[episode.id]!))}',
+        if (episode.speaker.isEmpty && episode.category.isEmpty && (_positions[episode.id] ?? 0) == 0)
+          'ملف محلي',
+      ].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
       onTap: _busy ? null : () => _open(episode),
-      trailing: IconButton(
-        tooltip: 'المفضلة',
-        icon: Icon(_favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border),
-        onPressed: () {
-          setState(() { if (!_favorites.add(episode.id)) _favorites.remove(episode.id); });
-          unawaited(_saveLibrary());
-        },
-      ),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(
+          tooltip: 'المفضلة',
+          icon: Icon(_favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border),
+          onPressed: _busy ? null : () {
+            setState(() { if (!_favorites.add(episode.id)) _favorites.remove(episode.id); });
+            unawaited(_saveLibrary());
+          },
+        ),
+        PopupMenuButton<String>(
+          enabled: !_busy, tooltip: 'خيارات الصوتية',
+          onSelected: (value) {
+            if (value == 'edit') { unawaited(_editEpisode(episode)); }
+            if (value == 'delete') { unawaited(_deleteEpisode(episode)); }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('تعديل البيانات')),
+            PopupMenuItem(value: 'delete', child: Text('حذف الصوتية')),
+          ],
+        ),
+      ]),
     ),
   );
 }
@@ -895,7 +1048,7 @@ class _PlayerPanel extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(episode.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          const Text('صوتية محلية', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          Text(episode.speaker.isEmpty ? 'صوتية محلية' : episode.speaker, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 12),
           ListeningSeekBar(player: player, formatTime: _time),
           const SizedBox(height: 12),

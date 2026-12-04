@@ -125,8 +125,9 @@ class GhirasSection extends StatelessWidget {
 }
 
 class GhirasCategories extends StatelessWidget {
-  const GhirasCategories({super.key, this.compact = false});
+  const GhirasCategories({super.key, this.compact = false, this.onSelected});
   final bool compact;
+  final ValueChanged<String>? onSelected;
   static const entries = <(String, IconData, Color, String)>[
     ('رقائق القلوب', Icons.favorite_border, Color(0xFFE1E9DC), 'حياة القلب'),
     ('التوبة والإنابة', Icons.refresh, Color(0xFFF0E5D1), 'العودة إلى الله'),
@@ -168,7 +169,9 @@ class GhirasCategories extends StatelessWidget {
           color: color, borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: () => _open(context, title, icon, subtitle),
+            onTap: () {
+              if (onSelected != null) { onSelected!(title); } else { _open(context, title, icon, subtitle); }
+            },
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

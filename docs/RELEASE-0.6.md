@@ -1,0 +1,2 @@
+# 0.6 — Local catalog
+Edit title, speaker, and topic. Explore topics filters the actual local library; speaker chips search across title, speaker and topic. Sort by newest or normalized Arabic title. Delete with confirmation, committing the index before deleting only the app-private copy. The original file is never deleted. Notes and bookmarks for removed episodes are removed. If file deletion fails, orphan cleanup is still pending. Existing version-1 JSON loads without new fields. No remote catalog or downloads yet. Tests added; Flutter runtime validation pending.

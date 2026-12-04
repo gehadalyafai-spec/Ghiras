@@ -9,6 +9,8 @@ class EmptyStore implements LibraryStore {
   @override
   Future<void> save(LibrarySnapshot snapshot) async {}
   @override
+  Future<void> deleteAudio(String id) async {}
+  @override
   Future<LocalEpisode> importFile(String title, String source, String extension) => throw UnimplementedError();
   @override
   Future<LocalEpisode> importStream(String title, Stream<List<int>> source, String extension) => throw UnimplementedError();

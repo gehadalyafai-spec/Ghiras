@@ -37,6 +37,17 @@ void main() {
       await expectLater(store.importStream('فارغ', const Stream<List<int>>.empty(), 'mp3'), throwsFormatException);
       await store.save(LibrarySnapshot(episodes: [e]));
       expect((await store.load()).favorites, isEmpty);
+      final edited = e.withDetails(title: 'عنوان جديد', speaker: 'متحدث', category: 'تزكية النفس');
+      await store.save(LibrarySnapshot(episodes: [edited]));
+      final loaded = (await store.load()).episodes.single;
+      expect(loaded.title, 'عنوان جديد');
+      expect(loaded.speaker, 'متحدث');
+      expect(loaded.category, 'تزكية النفس');
+      await store.save(const LibrarySnapshot());
+      await store.deleteAudio(e.id);
+      expect(await File(e.path).exists(), isFalse);
+      expect((await store.load()).episodes, isEmpty);
+      await expectLater(store.deleteAudio('../source.mp3'), throwsFormatException);
     } finally {
       await root.delete(recursive: true);
     }

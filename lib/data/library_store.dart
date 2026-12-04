@@ -4,9 +4,11 @@ import 'dart:math';
 import 'package:path_provider/path_provider.dart';
 
 class LocalEpisode {
-  const LocalEpisode(this.title, this.path, this.id);
-  final String title, path, id;
-  Map<String, Object> toJson() => {'title': title, 'id': id};
+  const LocalEpisode(this.title, this.path, this.id, {this.speaker = '', this.category = ''});
+  final String title, path, id, speaker, category;
+  LocalEpisode withDetails({required String title, required String speaker, required String category}) =>
+      LocalEpisode(title, path, id, speaker: speaker, category: category);
+  Map<String, Object> toJson() => {'title': title, 'id': id, 'speaker': speaker, 'category': category};
 }
 
 class ListeningNote {
@@ -37,6 +39,7 @@ abstract class LibraryStore {
   Future<LocalEpisode> importFile(String title, String source, String extension);
   Future<LocalEpisode> importStream(String title, Stream<List<int>> source, String extension);
   Future<void> save(LibrarySnapshot snapshot);
+  Future<void> deleteAudio(String id);
 }
 
 class DiskLibraryStore implements LibraryStore {
@@ -71,7 +74,12 @@ class DiskLibraryStore implements LibraryStore {
       final id = row['id'] as String;
       if (!_validId.hasMatch(id)) continue;
       final path = _join(dir, id);
-      if (await File(path).exists()) episodes.add(LocalEpisode(row['title'] as String, path, id));
+      if (await File(path).exists()) {
+        episodes.add(LocalEpisode(row['title'] as String, path, id,
+          speaker: row['speaker'] is String ? row['speaker'] as String : '',
+          category: row['category'] is String ? row['category'] as String : '',
+        ));
+      }
     }
     final ids = episodes.map((e) => e.id).toSet();
     final favorites = (data['favorites'] as List<dynamic>).whereType<String>().where(ids.contains).toSet();
@@ -124,6 +132,14 @@ class DiskLibraryStore implements LibraryStore {
     } finally {
       if (await temporary.exists()) await temporary.delete();
     }
+  }
+
+  @override
+  Future<void> deleteAudio(String id) async {
+    if (!_validId.hasMatch(id)) throw const FormatException('Invalid audio identifier');
+    final dir = await _directory();
+    final file = File(_join(dir, id));
+    if (await file.exists()) await file.delete();
   }
 
   @override
