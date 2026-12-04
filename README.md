@@ -42,6 +42,9 @@ flutter devices
 استبدل DEVICE_ID بالمعرّف الفعلي من flutter devices. لا يشغّل السكربت Windows.
 إذا تعطل تشغيل ملف محلي، جرّب MP3 عادي معروف السلامة وأرسل أسطر [Ghiras/audio] من الطرفية. مهلة تجهيز الملف 15 ثانية لكل عملية، وتظهر إعادة المحاولة بدلاً من التحميل بلا نهاية. هذه معالجة تشخيصية وليست إثباتاً لحل عطل المشغل الأصلي.
 
+### توافق Android (0.3.1)
+تم تحديث file_picker إلى 11.0.3 وتعديل استدعاء API إلى FilePicker.pickFiles() لمعالجة تعارض compileSdk 34 مع flutter_plugin_android_lifecycle الذي يتطلب API 36 أو أحدث. لا تعدّل ملفات Pub Cache أو تخفض إصدار lifecycle. بعد السحب شغّل flutter pub get ثم flutter analyze ثم flutter run -d <device-id>. إن استمر الخطأ أرسل سجل البناء وملف android/settings.gradle.kts (أو settings.gradle) لتشخيص إصدار AGP المحلي. تحذير SDK XML منفصل عن خطأ AAR.
+
 ### الاختبارات
 ```bat
 Check-Project.cmd

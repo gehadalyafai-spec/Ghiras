@@ -185,7 +185,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     var added = 0;
     var failed = 0;
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['mp3', 'm4a', 'wav', 'aac', 'flac'],
         allowMultiple: true,
