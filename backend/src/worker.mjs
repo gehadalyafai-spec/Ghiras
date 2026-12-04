@@ -1,6 +1,7 @@
 import { adminHtml } from './admin.mjs';
 import { parseRange, audioType, uploadAudio, MAX_UPLOAD_BYTES } from './audio_helpers.mjs';
 import { publicationIssues } from './editorial.mjs';
+import { readDirectory, directoryFilter, inspectStorage } from './catalog_directory.mjs';
 
 const visible = "e.status='published' AND e.rights_status='approved' AND length(trim(e.rights_reference))>0 AND e.reviewed=1 AND e.music_free=1 AND e.ads_free=1 AND e.audio_key IS NOT NULL AND e.duration_seconds>0";
 const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category";
@@ -69,8 +70,25 @@ async function admin(request,env,path) {
     if(!object)return error('audio missing',404);
     return new Response(object.body,{headers:{'Content-Type':audioType(row.audio_key),'Content-Length':String(head.size),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }
+  if(path==='/admin/api/directory'&&request.method==='GET'){
+    const params=new URL(request.url).searchParams;
+    const kind=params.get('kind')||'',page=Number(params.get('page')||1);
+    if(!['speakers','categories','series'].includes(kind)||!Number.isInteger(page)||page<1||page>500)return error('invalid directory',400);
+    return json(await readDirectory(env.DB,kind,page));
+  }
+  if(path==='/admin/api/categories'&&request.method==='POST'){
+    let name;
+    try{const v=await body(request);name=str(v.name,150,true);}catch{return error('invalid category',400);}
+    const result=await env.DB.prepare('INSERT INTO categories(id,name) VALUES (?,?) ON CONFLICT(name) DO NOTHING').bind('category-'+crypto.randomUUID(),name).run();
+    return result.meta.changes===1?json({ok:true},201):error('category already exists',409);
+  }
+  if(path==='/admin/api/storage'&&request.method==='GET'){
+    const cursor=new URL(request.url).searchParams.get('cursor')||'';
+    if(cursor.length>2048)return error('invalid cursor',400);
+    return json(await inspectStorage(env.DB,env.AUDIO,cursor));
+  }
   if(path==='/admin/api/overview'&&request.method==='GET'){
-    const counts=await env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(status='draft'),0) AS drafts,COALESCE(SUM(status='published'),0) AS published,COALESCE(SUM(status='withdrawn'),0) AS withdrawn,COALESCE(SUM(status='draft' AND (rights_status<>'approved' OR reviewed<>1 OR music_free<>1 OR ads_free<>1 OR COALESCE(trim(rights_reference),'')='')),0) AS pending FROM episodes").first();
+    const counts=await env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(status='draft'),0) AS drafts,COALESCE(SUM(status='published'),0) AS published,COALESCE(SUM(status='withdrawn'),0) AS withdrawn,COALESCE(SUM(duration_seconds),0) AS seconds,COALESCE(SUM(CASE WHEN status='published' THEN duration_seconds ELSE 0 END),0) AS published_seconds,COALESCE(SUM(status='draft' AND (rights_status<>'approved' OR reviewed<>1 OR music_free<>1 OR ads_free<>1 OR COALESCE(trim(rights_reference),'')='')),0) AS pending FROM episodes").first();
     const {results}=await env.DB.prepare('SELECT id,name FROM categories ORDER BY name').all();
     return json({counts,categories:results});
   }
@@ -78,7 +96,9 @@ async function admin(request,env,path) {
     const params=new URL(request.url).searchParams;
     const page=Number(params.get('page')||1), status=params.get('status')||'', q=(params.get('q')||'').trim();
     if(!Number.isInteger(page)||page<1||page>500||q.length>120||!['','draft','published','withdrawn'].includes(status))return error('invalid filter',400);
-    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0) ORDER BY e.id DESC LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,(page-1)*30).all();
+    let group;
+    try{group=directoryFilter(params.get('group')||'',params.get('group_id')||'',params.get('group_series')||'');}catch{return error('invalid group',400);}
+    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+" ORDER BY e.id DESC LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
     return json({items:results.slice(0,30).map(row=>({...row,publish_issues:publicationIssues(row)})),next_page:results.length>30?page+1:null});
   }
   if(path==='/admin/api/draft'&&request.method==='POST'){
