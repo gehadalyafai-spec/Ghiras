@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'data/library_store.dart';
 import 'data/arabic_search.dart';
+import 'data/public_catalog.dart';
+import 'design/public_catalog_page.dart';
 import 'design/listening_seek_bar.dart';
 import 'package:animations/animations.dart';
 import 'design/ghiras_design.dart';
@@ -149,10 +151,33 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
   );
 
+  bool _isRemote(LocalEpisode episode) => episode.id.startsWith('remote:');
+
+  Future<void> _browsePublicCatalog() async {
+    if (_busy) return;
+    if (PublicCatalog.configuredUrl.isEmpty) {
+      _message('المكتبة العامة لم تُربط بالخادم بعد. يمكنك الاستماع إلى ملفاتك المحلية.');
+      return;
+    }
+    PublicCatalog catalog;
+    try {
+      catalog = PublicCatalog(Uri.parse(PublicCatalog.configuredUrl));
+    } catch (_) {
+      _message('عنوان المكتبة العامة غير صالح.');
+      return;
+    }
+    final selected = await Navigator.of(context).push<PublicEpisode>(MaterialPageRoute<PublicEpisode>(
+      builder: (_) => PublicCatalogPage(catalog: catalog),
+    ));
+    if (!mounted || selected == null) return;
+    await _open(LocalEpisode(selected.title, selected.audioUri.toString(),
+      'remote:'+selected.id, speaker: selected.speaker), atMs: 0);
+  }
+
   void _checkpoint({bool force = false}) {
     final episode = _current;
     final player = _player;
-    if (episode == null || player == null || !_storeReady || _busy) return;
+    if (episode == null || player == null || !_storeReady || _busy || _isRemote(episode)) return;
     final position = player.processingState == ProcessingState.completed ? 0 : player.position.inMilliseconds;
     final previous = _positions[episode.id] ?? 0;
     if (!force && (position - previous).abs() < 4000) return;
@@ -312,14 +337,16 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         await active.pause().timeout(_loadLimit);
       }
       debugPrint('[Ghiras/audio] loading local source');
+      final remote = _isRemote(episode);
+      final uri = remote ? Uri.parse(episode.path) : Uri.file(episode.path);
       final total = await (_backgroundActive
           ? active.setAudioSource(AudioSource.uri(
-              Uri.file(episode.path),
+              uri,
               tag: MediaItem(id: episode.id, title: episode.title,
                 artist: episode.speaker.isEmpty ? 'غِراس' : episode.speaker,
-                album: episode.category.isEmpty ? 'مكتبتي' : episode.category),
+                album: remote ? 'مكتبة غراس العامة' : episode.category.isEmpty ? 'مكتبتي' : episode.category),
             ))
-          : active.setFilePath(episode.path)).timeout(_loadLimit);
+          : remote ? active.setUrl(episode.path) : active.setFilePath(episode.path)).timeout(_loadLimit);
       final saved = atMs ?? _positions[episode.id] ?? 0;
       if (atMs != null) {
         final target = total == null ? atMs : atMs.clamp(0, total.inMilliseconds).toInt();
@@ -333,8 +360,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       debugPrint('[Ghiras/audio] source ready: ${active.duration}');
       setState(() {
         _current = episode;
-        _recent.remove(episode.id);
-        _recent.insert(0, episode.id);
+        if (!_isRemote(episode)) {
+          _recent.remove(episode.id);
+          _recent.insert(0, episode.id);
+        }
       });
       unawaited(_saveLibrary());
       unawaited(_play(active));
@@ -408,7 +437,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   Future<void> _addNote() async {
     final episode = _current;
     final player = _player;
-    if (episode == null || player == null || !_storeReady) return;
+    if (episode == null || player == null || !_storeReady || _isRemote(episode)) return;
     // Capture the timestamp before the user starts writing.
     final position = player.position.inMilliseconds;
     var draft = '';
@@ -530,7 +559,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                 onPressed: () => updatePage(() => focusMode = !focusMode),
                 icon: Icon(focusMode ? Icons.visibility_outlined : Icons.nights_stay_outlined, color: _gold),
               ),
-              IconButton(
+              if (!_isRemote(episode)) IconButton(
                 tooltip: 'المفضلة',
                 onPressed: () {
                   setState(() { if (!_favorites.add(episode.id)) _favorites.remove(episode.id); });
@@ -564,7 +593,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                 const SizedBox(height: 16),
                 _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
                 const SizedBox(height: 14),
-                if (!focusMode)
+                if (!focusMode && !_isRemote(episode))
                   Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
                     OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _addNote, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('احفظ فائدة')),
                     OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: () {
@@ -806,7 +835,15 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       const Text('استكشف غِراس', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _pine)),
       const SizedBox(height: 8),
       const Text('تصفّح أبواب الخير بحسب ما يحتاجه قلبك.'),
-      const SizedBox(height: 22),
+      const SizedBox(height: 14),
+      Card(color: const Color(0xFFE1E9DC), elevation: 0, child: ListTile(
+        leading: const Icon(Icons.cloud_outlined, color: _pine),
+        title: const Text('مكتبة غراس العامة', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
+        subtitle: const Text('استمع إلى الصوتيات المعتمدة عبر الإنترنت'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: _busy ? null : _browsePublicCatalog,
+      )),
+      const SizedBox(height: 14),
       GhirasCategories(onSelected: _openCategory),
       const SizedBox(height: 24),
       const Text('المتحدثون في مكتبتي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _pine)),
@@ -1081,7 +1118,7 @@ class _PlayerPanel extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(episode.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          Text(episode.speaker.isEmpty ? 'صوتية محلية' : episode.speaker, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          Text(episode.speaker.isEmpty ? (episode.id.startsWith('remote:') ? 'صوتية عبر الإنترنت' : 'صوتية محلية') : episode.speaker, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 12),
           ListeningSeekBar(player: player, formatTime: _time),
           const SizedBox(height: 12),

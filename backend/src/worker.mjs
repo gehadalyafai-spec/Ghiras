@@ -21,7 +21,7 @@ export function parseRange(value,size) {
 }
 
 async function authorized(request,env) {
-  if (typeof env.ADMIN_TOKEN!=='string' || env.ADMIN_TOKEN.length<32) return false;
+  if (typeof env.ADMIN_TOKEN!=='string' || env.ADMIN_TOKEN.length<32 || env.ADMIN_TOKEN.startsWith('replace-with-')) return false;
   const header = request.headers.get('Authorization') || '';
   if (!header.startsWith('Bearer ')) return false;
   const encoder = new TextEncoder();
