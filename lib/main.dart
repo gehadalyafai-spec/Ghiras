@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'data/library_store.dart';
+import 'data/arabic_search.dart';
+import 'design/listening_seek_bar.dart';
 import 'package:animations/animations.dart';
 import 'design/ghiras_design.dart';
 import 'package:file_picker/file_picker.dart';
@@ -72,6 +74,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   late final LibraryStore _store;
   final _positions = <String, int>{};
   final _recent = <String>[];
+  final _notes = <ListeningNote>[];
   Timer? _checkpointTimer;
   Timer? _sleepTimer;
   DateTime? _sleepUntil;
@@ -99,6 +102,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         _favorites.addAll(saved.favorites);
         _positions.addAll(saved.positions);
         _recent.addAll(saved.recent);
+        _notes.addAll(saved.notes);
         _storeReady = true;
       });
     } catch (error) {
@@ -114,7 +118,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     try {
       await _store.save(LibrarySnapshot(
         episodes: List.of(_library), favorites: Set.of(_favorites),
-        positions: Map.of(_positions), recent: List.of(_recent),
+        positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
       ));
     } catch (error) {
       debugPrint('[Ghiras/storage] save: $error');
@@ -194,7 +198,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         final extension = file.extension;
         if (extension == null) { failed++; continue; }
         try {
-          final title = file.name.substring(0, file.name.length - extension.length - 1);
+          final dot = file.name.lastIndexOf('.');
+          final title = dot > 0 ? file.name.substring(0, dot) : file.name;
           final episode = await _store.importStream(
             title.isEmpty ? file.name : title,
             file.readAsByteStream(),
@@ -240,10 +245,23 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _open(LocalEpisode episode) async {
+  Future<void> _open(LocalEpisode episode, {int? atMs}) async {
     if (_busy) return;
-    if (_current?.id == episode.id && _player != null) {
-      _showPlayer();
+    if (_current?.id == episode.id && _player != null && _audioError == null) {
+      if (atMs != null) {
+        try {
+          final player = _player!;
+          final end = player.duration?.inMilliseconds;
+          final target = end == null ? atMs : atMs.clamp(0, end).toInt();
+          await player.seek(Duration(milliseconds: target)).timeout(_loadLimit);
+          _checkpoint(force: true);
+          unawaited(_play(player));
+        } catch (error, stack) {
+          _reportAudioError(episode, error, stack);
+          return;
+        }
+      }
+      if (mounted) _showPlayer();
       return;
     }
     _checkpoint(force: true);
@@ -272,7 +290,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       }
       debugPrint('[Ghiras/audio] loading local source');
       final total = await active.setFilePath(episode.path).timeout(_loadLimit);
-      final saved = _positions[episode.id] ?? 0;
+      final saved = atMs ?? _positions[episode.id] ?? 0;
       if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
         await active.seek(Duration(milliseconds: saved)).timeout(_loadLimit);
       } else {
@@ -287,6 +305,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       });
       unawaited(_saveLibrary());
       unawaited(_play(active));
+      if (atMs != null && mounted) _showPlayer();
     } catch (error, stack) {
       final failed = player;
       if (failed != null && identical(_player, failed)) {
@@ -346,6 +365,110 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     setState(() => _tab = index);
   }
 
+  LocalEpisode? _episodeById(String id) {
+    for (final episode in _library) {
+      if (episode.id == id) return episode;
+    }
+    return null;
+  }
+
+  Future<void> _addNote() async {
+    final episode = _current;
+    final player = _player;
+    if (episode == null || player == null || !_storeReady) return;
+    // Capture the timestamp before the user starts writing.
+    final position = player.position.inMilliseconds;
+    var draft = '';
+    final note = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('احفظ فائدة'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${episode.title} · ${_PlayerPanel._time(Duration(milliseconds: position))}'),
+          const SizedBox(height: 12),
+          TextField(
+            autofocus: true, maxLines: 4, maxLength: 500,
+            onChanged: (value) => draft = value,
+            decoration: const InputDecoration(hintText: 'ماذا استفدت من هذه اللحظة؟'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, draft.trim()), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (!mounted || note == null || note.isEmpty) return;
+    setState(() => _notes.insert(0, ListeningNote(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      episodeId: episode.id, positionMs: position, text: note,
+    )));
+    await _saveLibrary();
+  }
+
+  Future<void> _showNotes({String? episodeId}) async {
+    final selected = await showModalBottomSheet<ListeningNote>(
+      context: context, useSafeArea: true, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSheet) {
+          final notes = _notes.where((n) => episodeId == null || n.episodeId == episodeId).toList();
+          return SafeArea(top: false, child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .72,
+            child: Column(children: [
+              ListTile(
+                leading: const Icon(Icons.bookmark_border),
+                title: const Text('دفتر الفوائد', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                subtitle: Text('${notes.length} فائدة محفوظة'),
+              ),
+              Expanded(
+                child: notes.isEmpty
+                    ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('احفظ فائدة أثناء الاستماع، وستجدها هنا مع موضعها في الحلقة.', textAlign: TextAlign.center)))
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        itemCount: notes.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (context, index) {
+                          final n = notes[index];
+                          final episode = _episodeById(n.episodeId);
+                          return ListTile(
+                            title: Text(n.text),
+                            subtitle: Text('${episode?.title ?? ''} · ${_PlayerPanel._time(Duration(milliseconds: n.positionMs))}'),
+                            leading: const Icon(Icons.play_circle_outline),
+                            onTap: episode == null ? null : () => Navigator.pop(sheetContext, n),
+                            trailing: IconButton(
+                              tooltip: 'حذف الفائدة',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () async {
+                                final confirmed = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dialogContext) => AlertDialog(
+                                    title: const Text('حذف هذه الفائدة؟'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+                                      TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
+                                    ],
+                                  ),
+                                );
+                                if (!mounted || !sheetContext.mounted || confirmed != true) return;
+                                setState(() => _notes.removeWhere((item) => item.id == n.id));
+                                updateSheet(() {});
+                                await _saveLibrary();
+                              },
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ]),
+          ));
+        },
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final episode = _episodeById(selected.episodeId);
+    if (episode != null) await _open(episode, atMs: selected.positionMs);
+  }
+
   void _showPlayer() {
     final player = _player;
     final episode = _current;
@@ -373,7 +496,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             const SizedBox(height: 24),
             _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player)),
             const SizedBox(height: 12),
-            OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
+            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
+              OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _addNote, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('احفظ فائدة')),
+              OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: () {
+                Navigator.pop(context);
+                unawaited(_showNotes(episodeId: episode.id));
+              }, icon: const Icon(Icons.menu_book_outlined), label: const Text('فوائد الحلقة')),
+            ]),
           ]),
         ),
         ),
@@ -538,9 +668,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   );
 
   Widget _libraryPage(bool search) {
-    final query = _query.trim().toLowerCase();
+    final query = normalizeArabicSearch(_query);
     final episodes = _library.where((item) => search
-      ? item.title.toLowerCase().contains(query)
+      ? normalizeArabicSearch(item.title).contains(query)
       : switch (_libraryFilter) {
           1 => _favorites.contains(item.id),
           2 => _recent.contains(item.id),
@@ -571,6 +701,20 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             ChoiceChip(label: const Text('المفضلة'), selected: _libraryFilter == 1, onSelected: (_) => setState(() => _libraryFilter = 1)),
             ChoiceChip(label: const Text('الأخيرة'), selected: _libraryFilter == 2, onSelected: (_) => setState(() => _libraryFilter = 2)),
           ]),
+        if (!search) ...[
+          const SizedBox(height: 12),
+          Card(
+            color: const Color(0xFFE6EAE0),
+            elevation: 0,
+            child: ListTile(
+              leading: const Icon(Icons.bookmark_outline, color: _pine),
+              title: const Text('دفتر الفوائد', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
+              subtitle: Text('${_notes.length} فائدة محفوظة'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _showNotes(),
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         if (episodes.isEmpty)
           Padding(
@@ -695,35 +839,7 @@ class _PlayerPanel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          StreamBuilder<Duration?>(
-            stream: player.durationStream,
-            initialData: player.duration,
-            builder: (context, duration) => StreamBuilder<Duration>(
-              stream: player.positionStream,
-              initialData: player.position,
-              builder: (context, position) {
-                final total = duration.data ?? Duration.zero;
-                final current = position.data ?? Duration.zero;
-                final max = total.inMilliseconds > 0 ? total.inMilliseconds.toDouble() : 1.0;
-                return Column(children: [
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Slider(
-                      min: 0, max: max,
-                      value: current.inMilliseconds.toDouble().clamp(0.0, max).toDouble(),
-                      activeColor: _gold,
-                      inactiveColor: Colors.white24,
-                      onChanged: total == Duration.zero ? null : (value) => player.seek(Duration(milliseconds: value.round())),
-                    ),
-                  ),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Text(_time(current), style: const TextStyle(color: Colors.white70)),
-                    Text(_time(total), style: const TextStyle(color: Colors.white70)),
-                  ]),
-                ]);
-              },
-            ),
-          ),
+          ListeningSeekBar(player: player, formatTime: _time),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(tooltip: 'رجوع 10 ثوانٍ', color: Colors.white, onPressed: () => _seekRelative(-10), icon: const Icon(Icons.replay_10)),
             StreamBuilder<PlayerState>(

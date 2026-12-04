@@ -9,15 +9,26 @@ class LocalEpisode {
   Map<String, Object> toJson() => {'title': title, 'id': id};
 }
 
+class ListeningNote {
+  const ListeningNote({required this.id, required this.episodeId, required this.positionMs, required this.text});
+  final String id, episodeId, text;
+  final int positionMs;
+  Map<String, Object> toJson() => {
+    'id': id, 'episodeId': episodeId, 'positionMs': positionMs, 'text': text,
+  };
+}
+
 class LibrarySnapshot {
-  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const []});
+  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const []});
   final List<LocalEpisode> episodes;
   final Set<String> favorites;
   final Map<String, int> positions;
   final List<String> recent;
+  final List<ListeningNote> notes;
   Map<String, Object> toJson() => {
     'version': 1, 'episodes': episodes.map((e) => e.toJson()).toList(),
     'favorites': favorites.toList(), 'positions': positions, 'recent': recent,
+    'notes': notes.map((note) => note.toJson()).toList(),
   };
 }
 
@@ -69,7 +80,23 @@ class DiskLibraryStore implements LibraryStore {
       if (ids.contains(e.key) && e.value is int && (e.value as int) >= 0) positions[e.key] = e.value as int;
     }
     final recent = (data['recent'] as List<dynamic>).whereType<String>().where(ids.contains).toList();
-    return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions, recent: recent);
+    // Older version-1 catalogs did not contain notes.
+    final notes = <ListeningNote>[];
+    final rawNotes = data['notes'];
+    if (rawNotes is List) {
+      for (final row in rawNotes) {
+        if (row is! Map) continue;
+        final id = row['id'];
+        final episodeId = row['episodeId'];
+        final position = row['positionMs'];
+        final note = row['text'];
+        if (id is String && episodeId is String && ids.contains(episodeId) &&
+            position is int && position >= 0 && note is String && note.trim().isNotEmpty) {
+          notes.add(ListeningNote(id: id, episodeId: episodeId, positionMs: position, text: note));
+        }
+      }
+    }
+    return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions, recent: recent, notes: notes);
   }
 
   @override

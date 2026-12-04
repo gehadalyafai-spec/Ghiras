@@ -27,6 +27,7 @@ void main() {
     await tester.tap(find.widgetWithText(NavigationDestination, 'مكتبتي'));
     await tester.pumpAndSettle();
     expect(find.text('مكتبتك خالية الآن'), findsOneWidget);
+    expect(find.text('دفتر الفوائد'), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'بحث'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
