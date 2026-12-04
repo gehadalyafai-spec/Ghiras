@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/public_catalog.dart';
 import '../data/public_catalog_cache.dart';
 import 'ghiras_design.dart';
+import 'public_directory_page.dart';
 
 class PublicCatalogPage extends StatefulWidget {
   const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload});
@@ -26,6 +27,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   CatalogFilter _applied = const CatalogFilter();
   CatalogFacets _facets = const CatalogFacets();
   bool _facetsAvailable = false;
+  List<PublicEpisode> _featured = const [];
   String? _category, _speaker, _series;
 
   List<String> _values(List<String> facets, String Function(PublicEpisode) field, String? selected) =>
@@ -48,6 +50,29 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
     } catch (error) {
       debugPrint('[Ghiras/facets] $error');
     }
+  }
+
+  Future<void> _refreshDiscovery() async {
+    try {
+      final featured = await widget.catalog.fetchFeatured();
+      if (mounted) setState(() => _featured = featured);
+    } catch (error) {
+      debugPrint('[Ghiras/featured] $error');
+      if (mounted) setState(() => _featured = const []);
+    }
+  }
+
+  Future<void> _browseDirectory(PublicDirectoryKind kind) async {
+    if (_loading || _downloading != null || _cached || _error != null) return;
+    final filter = await Navigator.of(context).push<CatalogFilter>(MaterialPageRoute(
+      builder: (_) => PublicDirectoryPage(catalog: widget.catalog, kind: kind)));
+    if (!mounted || filter == null) return;
+    _queryController.clear();
+    setState(() {
+      _category = filter.category; _speaker = filter.speaker; _series = filter.series;
+      _applied = filter;
+    });
+    await _load(reset: true);
   }
 
   Future<void> _applySearch() async {
@@ -97,7 +122,10 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       }
     });
     await _load(reset: true);
-    if (mounted) unawaited(_refreshFacets());
+    if (mounted && !_cached && _error == null) {
+      unawaited(_refreshFacets());
+      unawaited(_refreshDiscovery());
+    }
   }
 
   Future<void> _load({bool reset = false}) async {
@@ -151,11 +179,11 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   Widget _filter(String label, String? value, List<String> values, ValueChanged<String?> onChanged) =>
     DropdownButtonFormField<String>(
       key: ValueKey((label, value)),
-      initialValue: value ?? '', isExpanded: true,
+      initialValue: value ?? '\u0000all', isExpanded: true,
       decoration: InputDecoration(labelText: label),
-      items: [const DropdownMenuItem(value: '', child: Text('الكل')),
-        for (final item in values) DropdownMenuItem(value: item, child: Text(item, overflow: TextOverflow.ellipsis))],
-      onChanged: _downloading != null || _loading ? null : (item) => onChanged(item == '' ? null : item),
+      items: [const DropdownMenuItem(value: '\u0000all', child: Text('الكل')),
+        for (final item in values) DropdownMenuItem(value: item, child: Text(item.isEmpty ? 'متحدث غير محدد' : item, overflow: TextOverflow.ellipsis))],
+      onChanged: _downloading != null || _loading ? null : (item) => onChanged(item == '\u0000all' ? null : item),
     );
 
   @override
@@ -164,7 +192,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       ? _items.where(_applied.matches).toList() : _items;
     return PopScope(canPop: _downloading == null, child: Scaffold(
     appBar: AppBar(title: const Text('مكتبة غراس العامة'), actions: [
-      IconButton(tooltip: 'تحديث', onPressed: _loading || _downloading != null ? null : () async { await _load(reset: true); if (mounted) unawaited(_refreshFacets()); }, icon: const Icon(Icons.refresh)),
+      IconButton(tooltip: 'تحديث', onPressed: _loading || _downloading != null ? null : () async { await _load(reset: true); if (mounted && !_cached && _error == null) { unawaited(_refreshFacets()); unawaited(_refreshDiscovery()); } }, icon: const Icon(Icons.refresh)),
     ]),
     body: SafeArea(child: ListView(
       padding: const EdgeInsets.all(16),
@@ -172,6 +200,37 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         const Text('مجالس مختارة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Text(widget.catalog.isLocalDevelopment ? 'وضع اختبار محلي عبر USB — لا توجد خدمة سحابية متصلة.' : 'صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
+        if (!_cached && _error == null && !_loading && _downloading == null) ...[
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            ActionChip(avatar: const Icon(Icons.category_outlined), label: const Text('المجالات'),
+              onPressed: () => _browseDirectory(PublicDirectoryKind.categories)),
+            ActionChip(avatar: const Icon(Icons.people_outline), label: const Text('المتحدثون'),
+              onPressed: () => _browseDirectory(PublicDirectoryKind.speakers)),
+            ActionChip(avatar: const Icon(Icons.menu_book_outlined), label: const Text('السلاسل'),
+              onPressed: () => _browseDirectory(PublicDirectoryKind.series)),
+          ]),
+          if (_applied.isEmpty && _featured.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const GhirasSection(title: 'مختارات غراس', subtitle: 'صوتيات اختارتها إدارة المكتبة'),
+            const SizedBox(height: 10),
+            SizedBox(height: 170 + MediaQuery.textScalerOf(context).scale(14) * 3,
+              child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: _featured.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  final item = _featured[index];
+                  return SizedBox(width: 142, child: InkWell(
+                    borderRadius: BorderRadius.circular(16), onTap: () => Navigator.pop(context, item),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 142, height: 142, child: GhirasArtwork(seed: item.id, category: item.category)),
+                      const SizedBox(height: 8),
+                      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                    ]),
+                  ));
+                })),
+          ],
+        ],
         const SizedBox(height: 12),
         TextField(controller: _queryController, maxLength: 120,
           enabled: !_loading && _downloading == null, textInputAction: TextInputAction.search,

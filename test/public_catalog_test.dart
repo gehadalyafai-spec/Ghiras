@@ -53,6 +53,12 @@ void main() {
     expect(facets.categories, ['مجالس العلم']);
     expect(facets.truncated, isTrue);
   });
+  test('public directory keeps unnamed series separate and rejects malformed entries', () {
+    final entry = PublicDirectoryEntry.fromJson({'name': 'زاد', 'speaker': '', 'total': 2, 'seconds': 120});
+    expect(entry.filter(PublicDirectoryKind.series).parameters, {'series': 'زاد', 'speaker': ''});
+    expect(entry.filter(PublicDirectoryKind.categories).parameters, {'category': 'زاد'});
+    expect(() => PublicDirectoryEntry.fromJson({'name': '', 'speaker': '', 'total': 0, 'seconds': 0}), throwsFormatException);
+  });
   test('unsafe IDs and non-HTTPS origins rejected', () {
     expect(() => PublicCatalog(Uri.parse('http://catalog.example')), throwsFormatException);
     expect(() => PublicCatalog(Uri.parse('https://user:pass@catalog.example')), throwsFormatException);

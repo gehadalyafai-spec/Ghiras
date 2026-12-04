@@ -84,6 +84,34 @@ class CatalogFacets {
   }
 }
 
+enum PublicDirectoryKind { categories, speakers, series }
+
+class PublicDirectoryEntry {
+  const PublicDirectoryEntry({required this.name, required this.speaker,
+    required this.total, required this.seconds});
+  final String name, speaker;
+  final int total, seconds;
+  factory PublicDirectoryEntry.fromJson(Map<String, dynamic> row) {
+    final name = row['name'], speaker = row['speaker'], total = row['total'], seconds = row['seconds'];
+    if (name is! String || name.isEmpty || speaker is! String ||
+        total is! int || total < 1 || seconds is! int || seconds < 1) {
+      throw const FormatException('Invalid directory entry');
+    }
+    return PublicDirectoryEntry(name: name, speaker: speaker, total: total, seconds: seconds);
+  }
+  CatalogFilter filter(PublicDirectoryKind kind) => switch (kind) {
+    PublicDirectoryKind.categories => CatalogFilter(category: name),
+    PublicDirectoryKind.speakers => CatalogFilter(speaker: name),
+    PublicDirectoryKind.series => CatalogFilter(series: name, speaker: speaker),
+  };
+}
+
+class PublicDirectoryResult {
+  const PublicDirectoryResult(this.items, this.nextPage);
+  final List<PublicDirectoryEntry> items;
+  final int? nextPage;
+}
+
 class PublicCatalog {
   PublicCatalog(this.origin, {bool allowDebugLoopback = false}) {
     final loopback = kDebugMode && allowDebugLoopback && origin.scheme == 'http' &&
@@ -150,6 +178,45 @@ class PublicCatalog {
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Map<String, dynamic>> _discoveryJson(String path, Map<String, String> params) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final request = await client.getUrl(origin.resolve(path).replace(queryParameters: params))
+          .timeout(const Duration(seconds: 10));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final response = await request.close().timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw HttpException('Discovery HTTP ${response.statusCode}');
+      final bytes = <int>[];
+      await for (final chunk in response.timeout(const Duration(seconds: 10))) {
+        bytes.addAll(chunk);
+        if (bytes.length > 512 * 1024) throw const FormatException('Discovery response too large');
+      }
+      final data = jsonDecode(utf8.decode(bytes));
+      if (data is! Map<String, dynamic> || data['items'] is! List) {
+        throw const FormatException('Invalid discovery response');
+      }
+      return data;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<List<PublicEpisode>> fetchFeatured() async {
+    final data = await _discoveryJson('/v1/featured', {});
+    return (data['items'] as List).take(12).whereType<Map<String, dynamic>>()
+      .map((row) => PublicEpisode.fromJson(row, origin)).toList();
+  }
+
+  Future<PublicDirectoryResult> fetchDirectory(PublicDirectoryKind kind, int page) async {
+    if (page < 1 || page > 500) throw ArgumentError.value(page);
+    final data = await _discoveryJson('/v1/directory', {'kind': kind.name, 'page': '$page'});
+    final items = (data['items'] as List).take(30).whereType<Map<String, dynamic>>()
+      .map(PublicDirectoryEntry.fromJson).toList();
+    final next = data['next_page'];
+    return PublicDirectoryResult(items, next is int && next == page + 1 && next <= 500 ? next : null);
   }
 
   Future<CatalogFacets> fetchFacets() async {
