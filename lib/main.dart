@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'data/library_store.dart';
 import 'package:animations/animations.dart';
 import 'design/ghiras_design.dart';
 import 'package:file_picker/file_picker.dart';
@@ -14,7 +15,8 @@ const _gold = Color(0xFFDBC58F);
 void main() => runApp(const GhirasApp());
 
 class GhirasApp extends StatelessWidget {
-  const GhirasApp({super.key});
+  const GhirasApp({super.key, this.libraryStore});
+  final LibraryStore? libraryStore;
   @override
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(seedColor: _pine, surface: _paper);
@@ -45,24 +47,19 @@ class GhirasApp extends StatelessWidget {
           indicatorColor: scheme.primaryContainer,
         ),
       ),
-      home: const GhirasHome(),
+      home: GhirasHome(store: libraryStore),
     );
   }
 }
 
-class LocalEpisode {
-  const LocalEpisode(this.title, this.path);
-  final String title;
-  final String path;
-}
-
 class GhirasHome extends StatefulWidget {
-  const GhirasHome({super.key});
+  const GhirasHome({super.key, this.store});
+  final LibraryStore? store;
   @override
   State<GhirasHome> createState() => _GhirasHomeState();
 }
 
-class _GhirasHomeState extends State<GhirasHome> {
+class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   final _library = <LocalEpisode>[];
   final _favorites = <String>{};
   AudioPlayer? _player;
@@ -70,12 +67,112 @@ class _GhirasHomeState extends State<GhirasHome> {
   int _tab = 0;
   String _query = '';
   final _searchController = TextEditingController();
-  bool _busy = false;
-  bool _onlyFavorites = false;
+  bool _busy = true;
+  bool _storeReady = false;
+  late final LibraryStore _store;
+  final _positions = <String, int>{};
+  final _recent = <String>[];
+  Timer? _checkpointTimer;
+  Timer? _sleepTimer;
+  DateTime? _sleepUntil;
+  int _libraryFilter = 0;
   String? _audioError;
   LocalEpisode? _failedEpisode;
   StreamSubscription<PlayerException>? _audioErrors;
   static const _loadLimit = Duration(seconds: 15);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _store = widget.store ?? DiskLibraryStore();
+    unawaited(_restore());
+    _checkpointTimer = Timer.periodic(const Duration(seconds: 5), (_) => _checkpoint());
+  }
+
+  Future<void> _restore() async {
+    try {
+      final saved = await _store.load();
+      if (!mounted) return;
+      setState(() {
+        _library.addAll(saved.episodes);
+        _favorites.addAll(saved.favorites);
+        _positions.addAll(saved.positions);
+        _recent.addAll(saved.recent);
+        _storeReady = true;
+      });
+    } catch (error) {
+      debugPrint('[Ghiras/storage] restore: $error');
+      _message('تعذر قراءة المكتبة المحفوظة. لم تُعدّل بياناتك.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveLibrary() async {
+    if (!_storeReady) return;
+    try {
+      await _store.save(LibrarySnapshot(
+        episodes: List.of(_library), favorites: Set.of(_favorites),
+        positions: Map.of(_positions), recent: List.of(_recent),
+      ));
+    } catch (error) {
+      debugPrint('[Ghiras/storage] save: $error');
+      _message('تعذر حفظ المكتبة. تحقق من مساحة التخزين.');
+    }
+  }
+
+  void _checkpoint({bool force = false}) {
+    final episode = _current;
+    final player = _player;
+    if (episode == null || player == null || !_storeReady) return;
+    final position = player.processingState == ProcessingState.completed ? 0 : player.position.inMilliseconds;
+    final previous = _positions[episode.id] ?? 0;
+    if (!force && (position - previous).abs() < 4000) return;
+    if (position == previous) return;
+    _positions[episode.id] = position;
+    unawaited(_saveLibrary());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _checkpoint(force: true);
+  }
+
+  void _setSleepTimer(int minutes) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepUntil = minutes == 0 ? null : DateTime.now().add(Duration(minutes: minutes));
+    if (minutes > 0) {
+      _sleepTimer = Timer(Duration(minutes: minutes), () async {
+        try {
+          await _player?.pause().timeout(_loadLimit);
+        } catch (error) {
+          debugPrint('[Ghiras/audio] sleep pause: $error');
+        }
+        _checkpoint(force: true);
+        _sleepUntil = null;
+        _message('انتهى مؤقت النوم.');
+      });
+    }
+    _message(minutes == 0 ? 'أُلغي مؤقت النوم' : 'سيتوقف الاستماع بعد $minutes دقيقة');
+  }
+
+  Future<void> _showSleepTimer() async {
+    final minutes = await showModalBottomSheet<int>(
+      context: context, useSafeArea: true, showDragHandle: true,
+      builder: (context) => SafeArea(top: false, child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(leading: Icon(Icons.bedtime_outlined), title: Text('مؤقت النوم', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+          if (_sleepUntil != null) ListTile(title: Text('متبقٍ ${_sleepUntil!.difference(DateTime.now()).inMinutes.clamp(0, 120)} دقيقة تقريبًا')),
+          for (final value in [15, 30, 45, 60, 90])
+            ListTile(title: Text('$value دقيقة'), onTap: () => Navigator.pop(context, value)),
+          ListTile(title: const Text('إلغاء المؤقت'), onTap: () => Navigator.pop(context, 0)),
+        ]),
+      )),
+    );
+    if (mounted && minutes != null) _setSleepTimer(minutes);
+  }
 
   void _message(String text) {
     if (!mounted) return;
@@ -83,8 +180,10 @@ class _GhirasHomeState extends State<GhirasHome> {
   }
 
   Future<void> _import() async {
-    if (_busy) return;
+    if (_busy || !_storeReady) return;
     setState(() => _busy = true);
+    var added = 0;
+    var failed = 0;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -92,24 +191,28 @@ class _GhirasHomeState extends State<GhirasHome> {
         allowMultiple: true,
       );
       if (!mounted || result == null) return;
-      var added = 0;
-      setState(() {
-        for (final file in result.files) {
-          final path = file.path;
-          if (path == null || _library.any((item) => item.path == path)) {
-            continue;
-          }
-          _library.add(LocalEpisode(
-            file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-            path,
-          ));
+      for (final file in result.files) {
+        final path = file.path;
+        final extension = file.extension;
+        if (path == null || extension == null) { failed++; continue; }
+        try {
+          final episode = await _store.importFile(
+            file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''), path, extension,
+          );
+          if (!mounted) return;
+          setState(() => _library.add(episode));
           added++;
+          await _saveLibrary();
+        } catch (error) {
+          failed++;
+          debugPrint('[Ghiras/storage] import: $error');
         }
-        _tab = 1;
-        _onlyFavorites = false;
-      });
-      _message(added == 0 ? 'لا توجد ملفات جديدة' : 'أضيفت $added ملفات محلية');
-    } catch (_) {
+      }
+      if (!mounted) return;
+      setState(() { _tab = 1; _libraryFilter = 0; });
+      _message('أضيفت $added ملفات محلية${failed > 0 ? '، وتعذر إضافة $failed' : ''}');
+    } catch (error) {
+      debugPrint('[Ghiras/storage] picker: $error');
       _message('تعذر اختيار الملفات. حاول مرة أخرى.');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -138,6 +241,11 @@ class _GhirasHomeState extends State<GhirasHome> {
 
   Future<void> _open(LocalEpisode episode) async {
     if (_busy) return;
+    if (_current?.id == episode.id && _player != null) {
+      _showPlayer();
+      return;
+    }
+    _checkpoint(force: true);
     final previous = _current;
     setState(() {
       _busy = true;
@@ -162,10 +270,21 @@ class _GhirasHomeState extends State<GhirasHome> {
         await active.pause().timeout(_loadLimit);
       }
       debugPrint('[Ghiras/audio] loading local source');
-      await active.setFilePath(episode.path).timeout(_loadLimit);
+      final total = await active.setFilePath(episode.path).timeout(_loadLimit);
+      final saved = _positions[episode.id] ?? 0;
+      if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
+        await active.seek(Duration(milliseconds: saved)).timeout(_loadLimit);
+      } else {
+        _positions.remove(episode.id);
+      }
       if (!mounted || !identical(_player, active)) return;
       debugPrint('[Ghiras/audio] source ready: ${active.duration}');
-      setState(() => _current = episode);
+      setState(() {
+        _current = episode;
+        _recent.remove(episode.id);
+        _recent.insert(0, episode.id);
+      });
+      unawaited(_saveLibrary());
       unawaited(_play(active));
     } catch (error, stack) {
       final failed = player;
@@ -200,6 +319,10 @@ class _GhirasHomeState extends State<GhirasHome> {
 
   @override
   void dispose() {
+    _checkpoint(force: true);
+    WidgetsBinding.instance.removeObserver(this);
+    _checkpointTimer?.cancel();
+    _sleepTimer?.cancel();
     _searchController.dispose();
     final subscription = _audioErrors;
     if (subscription != null) unawaited(subscription.cancel());
@@ -248,6 +371,8 @@ class _GhirasHomeState extends State<GhirasHome> {
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 280), child: const AspectRatio(aspectRatio: 1, child: GhirasArtwork())),
             const SizedBox(height: 24),
             _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player)),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
           ]),
         ),
         ),
@@ -261,6 +386,7 @@ class _GhirasHomeState extends State<GhirasHome> {
       const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
       const NavigationDestination(icon: Icon(Icons.library_books_outlined), selectedIcon: Icon(Icons.library_books), label: 'مكتبتي'),
       const NavigationDestination(icon: Icon(Icons.search), label: 'بحث'),
+      const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'استكشف'),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -272,7 +398,7 @@ class _GhirasHomeState extends State<GhirasHome> {
         actions: [
           IconButton(
             tooltip: 'إضافة ملفات محلية',
-            onPressed: _busy ? null : _import,
+            onPressed: _busy || !_storeReady ? null : _import,
             icon: const Icon(Icons.add_circle_outline),
           ),
           const SizedBox(width: 8),
@@ -332,7 +458,8 @@ class _GhirasHomeState extends State<GhirasHome> {
                               child: switch (_tab) {
                                 0 => _home(),
                                 1 => _libraryPage(false),
-                                _ => _libraryPage(true),
+                                2 => _libraryPage(true),
+                                _ => _explore(),
                               },
                             ),
                           ),
@@ -354,6 +481,30 @@ class _GhirasHomeState extends State<GhirasHome> {
     );
   }
 
+  Widget _explore() => ListView(
+    key: const PageStorageKey('explore-scroll'),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+    children: const [
+      Text('استكشف غِراس', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _pine)),
+      SizedBox(height: 8),
+      Text('تصفّح أبواب الخير بحسب ما يحتاجه قلبك.'),
+      SizedBox(height: 22),
+      GhirasCategories(),
+      SizedBox(height: 24),
+      Text('المتحدثون والسلاسل', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _pine)),
+      SizedBox(height: 8),
+      Text('ستظهر هنا السلاسل والمتحدثون بعد اعتماد المكتبة الصوتية.'),
+    ],
+  );
+
+  LocalEpisode? get _lastEpisode {
+    if (_recent.isEmpty) return null;
+    for (final episode in _library) {
+      if (episode.id == _recent.first) return episode;
+    }
+    return null;
+  }
+
   Widget _home() => ListView(
     key: const PageStorageKey('home-scroll'),
     padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
@@ -362,16 +513,22 @@ class _GhirasHomeState extends State<GhirasHome> {
       const SizedBox(height: 8),
       const Text('السلام عليكم', style: TextStyle(fontSize: 30, color: _pine, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
-      GhirasHero(onImport: _busy ? null : _import),
+      GhirasHero(onImport: _busy || !_storeReady ? null : _import),
+      if (_lastEpisode case final episode?) ...[
+        const SizedBox(height: 22),
+        const GhirasSection(title: 'أكمل استماعك', subtitle: 'عُد إلى حيث توقفت'),
+        const SizedBox(height: 10),
+        _episodeTile(episode),
+      ],
       const SizedBox(height: 30),
-      GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة'),
+      GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: () => _selectTab(3)),
       const SizedBox(height: 12),
       const GhirasCategories(),
       const SizedBox(height: 28),
       GhirasSection(title: 'مكتبتي المحلية', subtitle: 'ملفاتك الصوتية على هذا الجهاز', action: 'عرض الكل', onAction: () => _selectTab(1)),
       const SizedBox(height: 12),
       if (_library.isEmpty)
-        GhirasEmpty(onImport: _busy ? null : _import)
+        GhirasEmpty(onImport: _busy || !_storeReady ? null : _import)
       else
         ..._library.take(3).map(_episodeTile),
       const SizedBox(height: 24),
@@ -381,8 +538,16 @@ class _GhirasHomeState extends State<GhirasHome> {
 
   Widget _libraryPage(bool search) {
     final query = _query.trim().toLowerCase();
-    final episodes = _library.where((item) =>
-      (search ? item.title.toLowerCase().contains(query) : !_onlyFavorites || _favorites.contains(item.path))).toList();
+    final episodes = _library.where((item) => search
+      ? item.title.toLowerCase().contains(query)
+      : switch (_libraryFilter) {
+          1 => _favorites.contains(item.id),
+          2 => _recent.contains(item.id),
+          _ => true,
+        }).toList();
+    if (!search && _libraryFilter == 2) {
+      episodes.sort((a, b) => _recent.indexOf(a.id).compareTo(_recent.indexOf(b.id)));
+    }
     return ListView(
       key: PageStorageKey(search ? 'search-scroll' : 'library-scroll'),
       padding: const EdgeInsets.all(24),
@@ -401,8 +566,9 @@ class _GhirasHomeState extends State<GhirasHome> {
           )
         else
           Wrap(spacing: 10, children: [
-            ChoiceChip(label: const Text('الكل'), selected: !_onlyFavorites, onSelected: (_) => setState(() => _onlyFavorites = false)),
-            ChoiceChip(label: const Text('المفضلة'), selected: _onlyFavorites, onSelected: (_) => setState(() => _onlyFavorites = true)),
+            ChoiceChip(label: const Text('الكل'), selected: _libraryFilter == 0, onSelected: (_) => setState(() => _libraryFilter = 0)),
+            ChoiceChip(label: const Text('المفضلة'), selected: _libraryFilter == 1, onSelected: (_) => setState(() => _libraryFilter = 1)),
+            ChoiceChip(label: const Text('الأخيرة'), selected: _libraryFilter == 2, onSelected: (_) => setState(() => _libraryFilter = 2)),
           ]),
         const SizedBox(height: 24),
         if (episodes.isEmpty)
@@ -414,7 +580,7 @@ class _GhirasHomeState extends State<GhirasHome> {
               Text(_library.isEmpty ? 'مكتبتك خالية الآن' : 'لا توجد نتائج'),
               if (_library.isEmpty) ...[
                 const SizedBox(height: 12),
-                OutlinedButton.icon(onPressed: _busy ? null : _import, icon: const Icon(Icons.add), label: const Text('إضافة ملفات محلية')),
+                OutlinedButton.icon(onPressed: _busy || !_storeReady ? null : _import, icon: const Icon(Icons.add), label: const Text('إضافة ملفات محلية')),
               ],
             ]),
           )
@@ -433,14 +599,15 @@ class _GhirasHomeState extends State<GhirasHome> {
     child: ListTile(
       leading: const SizedBox(width: 50, height: 50, child: GhirasArtwork()),
       title: Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: const Text('ملف محلي'),
+      subtitle: Text((_positions[episode.id] ?? 0) > 0 ? 'استكمال من ${_PlayerPanel._time(Duration(milliseconds: _positions[episode.id]!))}' : 'ملف محلي'),
       onTap: _busy ? null : () => _open(episode),
       trailing: IconButton(
         tooltip: 'المفضلة',
-        icon: Icon(_favorites.contains(episode.path) ? Icons.favorite : Icons.favorite_border),
-        onPressed: () => setState(() {
-          if (!_favorites.add(episode.path)) _favorites.remove(episode.path);
-        }),
+        icon: Icon(_favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border),
+        onPressed: () {
+          setState(() { if (!_favorites.add(episode.id)) _favorites.remove(episode.id); });
+          unawaited(_saveLibrary());
+        },
       ),
     ),
   );

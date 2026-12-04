@@ -1,19 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghiras/main.dart';
+import 'package:ghiras/data/library_store.dart';
+
+class EmptyStore implements LibraryStore {
+  @override
+  Future<LibrarySnapshot> load() async => const LibrarySnapshot();
+  @override
+  Future<void> save(LibrarySnapshot snapshot) async {}
+  @override
+  Future<LocalEpisode> importFile(String title, String source, String extension) => throw UnimplementedError();
+}
 
 void main() {
-  testWidgets('Arabic home and local library are available', (tester) async {
-    await tester.pumpWidget(const GhirasApp());
+  testWidgets('Phone home, library, search and explore', (tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(GhirasApp(libraryStore: EmptyStore()));
     await tester.pumpAndSettle();
     expect(find.text('غِراس'), findsOneWidget);
     expect(find.text('للقلب نصيب من يومك'), findsOneWidget);
-    expect(find.text('مجالات غِراس'), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'مكتبتي'));
     await tester.pumpAndSettle();
     expect(find.text('مكتبتك خالية الآن'), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'بحث'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'استكشف'));
+    await tester.pumpAndSettle();
+    expect(find.text('استكشف غِراس'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

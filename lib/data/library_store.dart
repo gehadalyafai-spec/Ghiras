@@ -1,0 +1,105 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'package:path_provider/path_provider.dart';
+
+class LocalEpisode {
+  const LocalEpisode(this.title, this.path, this.id);
+  final String title, path, id;
+  Map<String, Object> toJson() => {'title': title, 'id': id};
+}
+
+class LibrarySnapshot {
+  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const []});
+  final List<LocalEpisode> episodes;
+  final Set<String> favorites;
+  final Map<String, int> positions;
+  final List<String> recent;
+  Map<String, Object> toJson() => {
+    'version': 1, 'episodes': episodes.map((e) => e.toJson()).toList(),
+    'favorites': favorites.toList(), 'positions': positions, 'recent': recent,
+  };
+}
+
+abstract class LibraryStore {
+  Future<LibrarySnapshot> load();
+  Future<LocalEpisode> importFile(String title, String source, String extension);
+  Future<void> save(LibrarySnapshot snapshot);
+}
+
+class DiskLibraryStore implements LibraryStore {
+  DiskLibraryStore({Directory? root}) : _providedRoot = root;
+  final Directory? _providedRoot;
+  Directory? _root;
+  Future<void> _queue = Future.value();
+  static final _validId = RegExp(r'^[0-9]+-[0-9]+\.(mp3|m4a|wav|aac|flac)$');
+
+  Future<Directory> _directory() async {
+    final existing = _root;
+    if (existing != null) return existing;
+    final base = _providedRoot ?? await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}${Platform.pathSeparator}ghiras-library');
+    await dir.create(recursive: true);
+    _root = dir;
+    return dir;
+  }
+
+  String _join(Directory dir, String name) => '${dir.path}${Platform.pathSeparator}$name';
+
+  @override
+  Future<LibrarySnapshot> load() async {
+    final dir = await _directory();
+    final index = File(_join(dir, 'library.json'));
+    if (!await index.exists()) return const LibrarySnapshot();
+    final data = jsonDecode(await index.readAsString()) as Map<String, dynamic>;
+    if (data['version'] != 1) throw const FormatException('Unknown library version');
+    final episodes = <LocalEpisode>[];
+    for (final entry in data['episodes'] as List<dynamic>) {
+      final row = entry as Map<String, dynamic>;
+      final id = row['id'] as String;
+      if (!_validId.hasMatch(id)) continue;
+      final path = _join(dir, id);
+      if (await File(path).exists()) episodes.add(LocalEpisode(row['title'] as String, path, id));
+    }
+    final ids = episodes.map((e) => e.id).toSet();
+    final favorites = (data['favorites'] as List<dynamic>).whereType<String>().where(ids.contains).toSet();
+    final positions = <String, int>{};
+    for (final e in (data['positions'] as Map<String, dynamic>).entries) {
+      if (ids.contains(e.key) && e.value is int && (e.value as int) >= 0) positions[e.key] = e.value as int;
+    }
+    final recent = (data['recent'] as List<dynamic>).whereType<String>().where(ids.contains).toList();
+    return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions, recent: recent);
+  }
+
+  @override
+  Future<LocalEpisode> importFile(String title, String source, String extension) async {
+    final dir = await _directory();
+    final id = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}.${extension.toLowerCase()}';
+    if (!_validId.hasMatch(id)) throw const FormatException('Unsupported audio format');
+    final target = File(_join(dir, id));
+    final temporary = File('${target.path}.part');
+    try {
+      await File(source).copy(temporary.path);
+      if (await temporary.length() == 0) throw const FormatException('Empty audio file');
+      await temporary.rename(target.path);
+      return LocalEpisode(title, target.path, id);
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
+  }
+
+  @override
+  Future<void> save(LibrarySnapshot snapshot) {
+    final encoded = jsonEncode(snapshot.toJson());
+    final next = _queue.then((_) async {
+      final dir = await _directory();
+      final target = File(_join(dir, 'library.json'));
+      final temp = File(_join(dir, 'library.json.tmp'));
+      await temp.writeAsString(encoded, flush: true);
+      await temp.rename(target.path);
+    });
+    // A failed write is reported to its caller but does not poison later writes.
+    _queue = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
+  }
+}

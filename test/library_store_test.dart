@@ -1,0 +1,28 @@
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ghiras/data/library_store.dart';
+
+void main() {
+  test('copy, persist, restore and update a private library', () async {
+    final root = await Directory.systemTemp.createTemp('ghiras-test-');
+    try {
+      final original = File('${root.path}${Platform.pathSeparator}source.mp3');
+      await original.writeAsBytes([1, 2, 3, 4]);
+      final store = DiskLibraryStore(root: root);
+      expect((await store.load()).episodes, isEmpty);
+      final e = await store.importFile('اختبار', original.path, 'mp3');
+      await original.delete();
+      expect(await File(e.path).readAsBytes(), [1, 2, 3, 4]);
+      await store.save(LibrarySnapshot(episodes: [e], favorites: {e.id}, positions: {e.id: 12345}, recent: [e.id]));
+      final restored = await DiskLibraryStore(root: root).load();
+      expect(restored.episodes.single.title, 'اختبار');
+      expect(restored.favorites, {e.id});
+      expect(restored.positions[e.id], 12345);
+      expect(restored.recent, [e.id]);
+      await store.save(LibrarySnapshot(episodes: [e]));
+      expect((await store.load()).favorites, isEmpty);
+    } finally {
+      await root.delete(recursive: true);
+    }
+  });
+}
