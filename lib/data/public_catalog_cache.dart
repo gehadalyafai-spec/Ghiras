@@ -30,7 +30,9 @@ class PublicCatalogCache {
       final data = jsonDecode(await file.readAsString());
       if (data is! Map<String, dynamic> || data['version'] != 1 ||
           data['origin'] != origin.origin || data['savedAt'] is! String ||
-          data['items'] is! List) return null;
+          data['items'] is! List) {
+        return null;
+      }
       final savedAt = DateTime.tryParse(data['savedAt'] as String);
       final current = now ?? DateTime.now();
       if (savedAt == null || savedAt.isAfter(current) || current.difference(savedAt) > lifetime) return null;
