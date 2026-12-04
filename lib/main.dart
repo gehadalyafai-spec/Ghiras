@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'data/library_store.dart';
 import 'data/library_directory.dart';
+import 'data/home_feed.dart';
+import 'design/ghiras_home_page.dart';
 import 'design/library_directory_page.dart';
 import 'data/app_preferences.dart';
 import 'design/ghiras_theme.dart';
@@ -1092,57 +1094,45 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     ]);
   }
 
-  LocalEpisode? get _lastEpisode {
-    if (_recent.isEmpty) return null;
-    for (final episode in _library) {
-      if (episode.id == _recent.first) return episode;
-    }
-    return null;
+  void _openLibraryFilter(int filter) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() { _categoryFilter = null; _libraryFilter = filter; _tab = 1; });
   }
 
-  Widget _home() => ListView(
-    key: const PageStorageKey('home-scroll'),
-    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-    children: [
-      Text('مساحة للروح', style: TextStyle(fontSize: 13, color: GhirasTheme.muted(context), fontWeight: FontWeight.w600)),
-      const SizedBox(height: 8),
-      Text('السلام عليكم', style: TextStyle(fontSize: 23, color: GhirasTheme.ink(context), fontWeight: FontWeight.w800)),
-      const SizedBox(height: 10),
-      GhirasHero(
-        actionLabel: _lastEpisode == null ? 'أضف صوتية' : 'أكمل استماعك',
-        onImport: _busy || !_storeReady ? null : () {
-          final last = _lastEpisode;
-          if (last == null) {
-            unawaited(_import());
-          } else if (_current?.id == last.id && _player != null && _audioError == null) {
-            unawaited(_play(_player!));
-            _showPlayer();
-          } else {
-            unawaited(_open(last));
-          }
-        },
-      ),
-      if (_lastEpisode case final episode?) ...[
-        const SizedBox(height: 22),
-        const GhirasSection(title: 'أكمل استماعك', subtitle: 'عُد إلى حيث توقفت'),
-        const SizedBox(height: 10),
-        _episodeTile(episode),
-      ],
-      const SizedBox(height: 30),
-      GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: () => _selectTab(3)),
-      const SizedBox(height: 12),
-      GhirasCategories(compact: true, onSelected: _openCategory),
-      const SizedBox(height: 18),
-      GhirasSection(title: 'مكتبتي المحلية', subtitle: 'ملفاتك الصوتية على هذا الجهاز', action: 'عرض الكل', onAction: () => _selectTab(1)),
-      const SizedBox(height: 12),
-      if (_library.isEmpty)
-        GhirasEmpty(onImport: _busy || !_storeReady ? null : _import)
-      else
-        ..._library.take(3).map(_episodeTile),
-      const SizedBox(height: 24),
-      Center(child: Text('غِراس • نسخة تجريبية', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
-    ],
-  );
+  Future<void> _openFromHome(LocalEpisode episode) async {
+    if (_busy || !_storeReady) return;
+    if (_current?.id == episode.id && _player != null && _audioError == null) {
+      unawaited(_play(_player!));
+      _showPlayer();
+      return;
+    }
+    await _open(episode);
+    if (mounted && _current?.id == episode.id) {
+      _showPlayer();
+    }
+  }
+
+  Widget _home() {
+    final feed = HomeFeed(_library, _recent);
+    final resume = feed.resume;
+    return GhirasHomePage(
+      feed: feed, ready: _storeReady && !_busy,
+      favoriteCount: _favorites.length, noteCount: _notes.length, listCount: _lists.length,
+      resumePosition: resume == null ? 0 : _positions[resume.id] ?? 0,
+      catalogConfigured: PublicCatalog.configuredUrl.isNotEmpty,
+      onImport: _import, onOpen: (episode) => unawaited(_openFromHome(episode)),
+      onCategory: _openCategory,
+      onLibrary: () => _openLibraryFilter(0),
+      onFavorites: () => _openLibraryFilter(1),
+      onDownloads: () => _openLibraryFilter(3),
+      onNotes: () => unawaited(_showNotes()),
+      onLists: () => unawaited(_manageLists()),
+      onExplore: () => _selectTab(3),
+      onPublicCatalog: () => unawaited(_browsePublicCatalog()),
+      onSeriesDirectory: () => unawaited(_browseDirectory(DirectorySection.series)),
+      onPlaySeries: (group) => unawaited(_startOrderedPlayback(group.name, group.episodes.map((episode) => episode.id))),
+    );
+  }
 
   Widget _libraryPage(bool search) {
     final episodes = _library.where((item) => search
