@@ -5,6 +5,7 @@ import { readDirectory, directoryFilter, inspectStorage } from './catalog_direct
 import { publicSearch } from './catalog_search.mjs';
 import { publicDirectory, selectedEpisodes, setFeatured } from './public_discovery.mjs';
 import { validCoverKey, uploadCover, serveCover } from './cover_helpers.mjs';
+import { multipartAudio } from './multipart_audio.mjs';
 
 const visible = "e.status='published' AND e.rights_status='approved' AND length(trim(e.rights_reference))>0 AND e.reviewed=1 AND e.music_free=1 AND e.ads_free=1 AND e.audio_key IS NOT NULL AND e.duration_seconds>0";
 const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category,e.cover_key";
@@ -61,6 +62,8 @@ async function audio(request,env,id,download) {
 }
 async function admin(request,env,path) {
   if(!await authorized(request,env))return error('unauthorized',401);
+  const multi=/^\/admin\/api\/multipart\/(start|part|complete|abort)$/.exec(path);
+  if(multi)return await multipartAudio(request,env,multi[1],body);
   const cover=/^\/admin\/api\/cover\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
   if(cover&&request.method==='PUT')return await uploadCover(request,env,cover[1]);
   if(cover&&request.method==='POST'){
