@@ -6,3 +6,6 @@ The existing wrangler.jsonc stays local. Do not deploy it.
 4. Apply migrations to the intended staging DB using the explicit config and --remote only after reviewing the target. Local D1/R2 data is not transferred automatically. Re-upload authorized content and review it in staging.
 5. Verify health, published metadata, ranged audio, download authorization, admin rejection, withdrawal and costs. Only then configure a trusted HTTPS endpoint and build the app with GHIRAS_CATALOG_URL.
 References: https://developers.cloudflare.com/workers/wrangler/configuration/ ; https://developers.cloudflare.com/r2/pricing/ ; https://developers.cloudflare.com/workers/platform/pricing/
+
+## Static staging checks (0.27)
+From backend run `npm run cloud:check` after creating the ignored wrangler.cloud.jsonc from the example. Use strict JSON (no comments). This script does not contact Cloudflare, deploy, provision, or verify actual access policies. It rejects public routes, preview URLs and local resource identifiers. This is not proof of production readiness.

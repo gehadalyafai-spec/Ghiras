@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local",
-    "test": "node --test"
+    "test": "node --test",
+    "backup:local": "node tools/local_backup.mjs create",
+    "backup:verify": "node tools/local_backup.mjs verify",
+    "cloud:check": "node tools/cloud_preflight.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

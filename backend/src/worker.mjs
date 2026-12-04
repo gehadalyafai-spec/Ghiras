@@ -205,7 +205,7 @@ export default {async fetch(request,env){
       for(const [column,value] of [['c.name',category],['s.name',speaker],['e.series_title',series]]){
         if(value){predicates.push(column+'=?');args.push(value);}
       }
-      if(series&&url.searchParams.has('speaker')&&!speaker){predicates.push("COALESCE(s.name,'')=''");}
+      if(url.searchParams.has('speaker')&&!speaker){predicates.push("COALESCE(s.name,'')=''");}
       let search;
       try{search=publicSearch(q);}catch{return error('invalid filter',400);}
       if(search.sql){predicates.push(search.sql);args.push(...search.args);}
