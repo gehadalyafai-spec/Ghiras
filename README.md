@@ -32,8 +32,15 @@ flutter clean
 يفحص Run-Desktop.cmd الآن وجود رؤوس SDK ويوقف البناء مبكراً إذا كان أحدث SDK مكتشف هو 18362 أو أقدم. الفحص تشخيصي ولا يثبت SDK ولا يغيّر ملفات النظام. إذا استمر الخطأ، أرسل flutter doctor -v ومسار SDK في سجل البناء.
 [Microsoft SDK downloads](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/downloads)
 
-### Android
-شغّل Setup-Project.cmd ثم flutter devices ثم flutter run -d DEVICE_ID بعد تشغيل المحاكي أو توصيل الهاتف.
+### Android — المنصة الأساسية
+غراس تطبيق Mobile First: Android وiOS للمستمع، وWindows للتطوير والاختبار، والويب مؤجل.
+فعّل USB debugging على هاتف Android ووصل الهاتف، أو شغّل محاكياً.
+```powershell
+flutter devices
+.\Run-Android.cmd DEVICE_ID
+```
+استبدل DEVICE_ID بالمعرّف الفعلي من flutter devices. لا يشغّل السكربت Windows.
+إذا تعطل تشغيل ملف محلي، جرّب MP3 عادي معروف السلامة وأرسل أسطر [Ghiras/audio] من الطرفية. مهلة تجهيز الملف 15 ثانية لكل عملية، وتظهر إعادة المحاولة بدلاً من التحميل بلا نهاية. هذه معالجة تشخيصية وليست إثباتاً لحل عطل المشغل الأصلي.
 
 ### الاختبارات
 ```bat

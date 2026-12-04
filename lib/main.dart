@@ -72,6 +72,10 @@ class _GhirasHomeState extends State<GhirasHome> {
   final _searchController = TextEditingController();
   bool _busy = false;
   bool _onlyFavorites = false;
+  String? _audioError;
+  LocalEpisode? _failedEpisode;
+  StreamSubscription<PlayerException>? _audioErrors;
+  static const _loadLimit = Duration(seconds: 15);
 
   void _message(String text) {
     if (!mounted) return;
@@ -112,21 +116,67 @@ class _GhirasHomeState extends State<GhirasHome> {
     }
   }
 
+  Future<void> _releasePlayer(AudioPlayer player) async {
+    try {
+      await player.dispose().timeout(const Duration(seconds: 5));
+    } catch (error) {
+      debugPrint('[Ghiras/audio] dispose: $error');
+    }
+  }
+
+  void _reportAudioError(LocalEpisode episode, Object error, StackTrace stack) {
+    debugPrint('[Ghiras/audio] ${error.runtimeType}: $error');
+    debugPrintStack(stackTrace: stack);
+    if (!mounted) return;
+    setState(() {
+      _audioError = error is TimeoutException
+          ? 'استغرق تجهيز الصوت وقتًا أطول من المتوقع. أعد المحاولة أو جرّب ملفًا آخر.'
+          : 'تعذر تشغيل الصوت. تأكد من سلامة الملف وصيغته ثم أعد المحاولة.';
+      _failedEpisode = episode;
+    });
+  }
+
   Future<void> _open(LocalEpisode episode) async {
     if (_busy) return;
-    final player = _player ??= AudioPlayer();
+    final previous = _current;
     setState(() {
       _busy = true;
+      _audioError = null;
+      _failedEpisode = null;
       _current = null;
     });
+    AudioPlayer? player;
     try {
-      await player.stop();
-      await player.setFilePath(episode.path);
-      if (!mounted) return;
+      player = _player ??= AudioPlayer();
+      final active = player;
+      _audioErrors ??= active.errorStream.listen((error) {
+        debugPrint('[Ghiras/audio] native error: ${error.code}: ${error.message}');
+        final current = _current;
+        if (mounted && identical(_player, active) && !_busy && current != null) {
+          _reportAudioError(current, error, StackTrace.current);
+        }
+      });
+      // The initial player has no source to stop. On a source change, pause
+      // first so the new source cannot start until it is ready.
+      if (previous != null) {
+        await active.pause().timeout(_loadLimit);
+      }
+      debugPrint('[Ghiras/audio] loading local source');
+      await active.setFilePath(episode.path).timeout(_loadLimit);
+      if (!mounted || !identical(_player, active)) return;
+      debugPrint('[Ghiras/audio] source ready: ${active.duration}');
       setState(() => _current = episode);
-      unawaited(_play(player));
-    } catch (_) {
-      _message('تعذر تشغيل الملف. تأكد من صيغته وإمكانية الوصول إليه.');
+      unawaited(_play(active));
+    } catch (error, stack) {
+      final failed = player;
+      if (failed != null && identical(_player, failed)) {
+        _player = null;
+        final subscription = _audioErrors;
+        _audioErrors = null;
+        if (subscription != null) unawaited(subscription.cancel());
+        unawaited(_releasePlayer(failed));
+      }
+      _reportAudioError(episode, error, stack);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -135,20 +185,35 @@ class _GhirasHomeState extends State<GhirasHome> {
   Future<void> _play(AudioPlayer player) async {
     try {
       if (player.processingState == ProcessingState.completed) {
-        await player.seek(Duration.zero);
+        await player.seek(Duration.zero).timeout(_loadLimit);
       }
+      // play() completes when playback ends or pauses; do not time out
+      // this future because an episode may last several hours.
       await player.play();
-    } catch (_) {
-      _message('تعذر استئناف الصوت.');
+    } catch (error, stack) {
+      final current = _current;
+      if (current != null && identical(_player, player)) {
+        _reportAudioError(current, error, stack);
+      }
     }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    final subscription = _audioErrors;
+    if (subscription != null) unawaited(subscription.cancel());
     final player = _player;
-    if (player != null) unawaited(player.dispose());
+    _player = null;
+    if (player != null) unawaited(_releasePlayer(player));
     super.dispose();
+  }
+
+  bool _desktopLayout(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform != TargetPlatform.android &&
+        platform != TargetPlatform.iOS &&
+        MediaQuery.sizeOf(context).width >= 850;
   }
 
   void _selectTab(int index) {
@@ -169,7 +234,9 @@ class _GhirasHomeState extends State<GhirasHome> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
       builder: (context) => SafeArea(
         top: false,
-        child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: _desktopLayout(context) ? 0 : MediaQuery.sizeOf(context).height * .78),
+          child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(4))),
@@ -178,10 +245,11 @@ class _GhirasHomeState extends State<GhirasHome> {
               IconButton(tooltip: 'إغلاق المشغل', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white)),
             ]),
             const SizedBox(height: 12),
-            const SizedBox(width: 250, height: 250, child: GhirasArtwork()),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 280), child: const AspectRatio(aspectRatio: 1, child: GhirasArtwork())),
             const SizedBox(height: 24),
             _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player)),
           ]),
+        ),
         ),
       ),
     );
@@ -212,7 +280,7 @@ class _GhirasHomeState extends State<GhirasHome> {
       ),
       body: SafeArea(
         child: LayoutBuilder(builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 850;
+          final wide = _desktopLayout(context);
           return Row(
             children: [
               if (wide)
@@ -231,6 +299,25 @@ class _GhirasHomeState extends State<GhirasHome> {
                 child: Column(
                   children: [
                     if (_busy) const LinearProgressIndicator(),
+                    if (_audioError != null)
+                      MaterialBanner(
+                        leading: const Icon(Icons.error_outline),
+                        content: Text(_audioError!),
+                        actions: [
+                          if (_failedEpisode != null)
+                            TextButton(
+                              onPressed: _busy ? null : () => _open(_failedEpisode!),
+                              child: const Text('إعادة المحاولة'),
+                            ),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _audioError = null;
+                              _failedEpisode = null;
+                            }),
+                            child: const Text('إغلاق'),
+                          ),
+                        ],
+                      ),
                     Expanded(
                       child: Center(
                         child: ConstrainedBox(
@@ -261,7 +348,7 @@ class _GhirasHomeState extends State<GhirasHome> {
           );
         }),
       ),
-      bottomNavigationBar: MediaQuery.sizeOf(context).width >= 850
+      bottomNavigationBar: _desktopLayout(context)
           ? null
           : GhirasNavigation(index: _tab, onSelected: _selectTab, destinations: destinations),
     );
