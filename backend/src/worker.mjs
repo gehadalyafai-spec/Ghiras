@@ -4,9 +4,10 @@ import { publicationIssues } from './editorial.mjs';
 import { readDirectory, directoryFilter, inspectStorage } from './catalog_directory.mjs';
 import { publicSearch } from './catalog_search.mjs';
 import { publicDirectory, selectedEpisodes, setFeatured } from './public_discovery.mjs';
+import { validCoverKey, uploadCover, serveCover } from './cover_helpers.mjs';
 
 const visible = "e.status='published' AND e.rights_status='approved' AND length(trim(e.rights_reference))>0 AND e.reviewed=1 AND e.music_free=1 AND e.ads_free=1 AND e.audio_key IS NOT NULL AND e.duration_seconds>0";
-const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category";
+const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category,e.cover_key";
 const idPattern = /^[a-zA-Z0-9_-]{1,80}$/;
 const audioPattern = /^audio\/[a-zA-Z0-9_-]{1,80}\.(mp3|m4a|aac|wav|flac)$/;
 const json = (body, status=200) => new Response(JSON.stringify(body), {status, headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -16,6 +17,7 @@ const error = (message,status) => json({error:message},status);
 async function authorized(request,env) {
   if (typeof env.ADMIN_TOKEN!=='string' || env.ADMIN_TOKEN.length<32 || env.ADMIN_TOKEN.startsWith('replace-with-')) return false;
   const header = request.headers.get('Authorization') || '';
+  if(header.length>1024)return false;
   if (!header.startsWith('Bearer ')) return false;
   const encoder = new TextEncoder();
   const hash = async value => new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value)));
@@ -39,7 +41,7 @@ async function body(request) {
 }
 
 function publicEpisode(row) {
-  return {id:row.id,title:row.title,description:row.description,duration_seconds:row.duration_seconds,speaker:row.speaker||'',category:row.category||'',series_title:row.series_title||'',series_number:row.series_number||0,download_allowed:row.download_allowed===1,audio_path:'/v1/audio/'+row.id,download_path:row.download_allowed===1?'/v1/download/'+row.id:null};
+  return {id:row.id,title:row.title,description:row.description,duration_seconds:row.duration_seconds,speaker:row.speaker||'',category:row.category||'',series_title:row.series_title||'',series_number:row.series_number||0,download_allowed:row.download_allowed===1,has_cover:validCoverKey(row.cover_key),audio_path:'/v1/audio/'+row.id,download_path:row.download_allowed===1?'/v1/download/'+row.id:null};
 }
 async function audio(request,env,id,download) {
   const row=await env.DB.prepare('SELECT e.audio_key,e.download_allowed FROM episodes e WHERE e.id=? AND '+visible).bind(id).first();
@@ -59,6 +61,14 @@ async function audio(request,env,id,download) {
 }
 async function admin(request,env,path) {
   if(!await authorized(request,env))return error('unauthorized',401);
+  const cover=/^\/admin\/api\/cover\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+  if(cover&&request.method==='PUT')return await uploadCover(request,env,cover[1]);
+  if(cover&&request.method==='POST'){
+    let revision;
+    try{const v=await body(request);revision=str(v.revision,80);}catch{return error('revision required',400);}
+    const r=await env.DB.prepare('UPDATE episodes SET cover_key=NULL,revision=? WHERE id=? AND revision=?').bind(crypto.randomUUID(),cover[1],revision).run();
+    return r.meta.changes===1?json({ok:true}):error('draft changed; reload',409);
+  }
   const upload=/^\/admin\/api\/upload\/(mp3|m4a|aac|wav|flac)$/.exec(path);
   if(upload&&request.method==='PUT') return await uploadAudio(request,env,upload[1]);
   const preview=/^\/admin\/api\/preview\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
@@ -171,7 +181,7 @@ async function admin(request,env,path) {
 export default {async fetch(request,env){
   try{
     const url=new URL(request.url),path=url.pathname;
-    if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     if(path.startsWith('/admin/api/'))return await admin(request,env,path);
     if(path==='/v1/health'&&request.method==='GET')return json({ok:true,version:1});
     if(path==='/v1/featured'&&request.method==='GET'){
@@ -213,6 +223,8 @@ export default {async fetch(request,env){
       const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+extra+(series?' ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id':' ORDER BY e.id DESC')+' LIMIT 31 OFFSET ?').bind(...args,(page-1)*30).all();
       return json({items:results.slice(0,30).map(publicEpisode),next_page:results.length>30?page+1:null});
     }
+    const cover=/^\/v1\/cover\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+    if(cover&&(request.method==='GET'||request.method==='HEAD'))return await serveCover(request,env,cover[1],visible);
     const match=/^\/v1\/(audio|download)\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
     if(match&&(request.method==='GET'||request.method==='HEAD'))return await audio(request,env,match[2],match[1]==='download');
     return error('not found',404);
