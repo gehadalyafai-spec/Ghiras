@@ -8,7 +8,7 @@ export const adminHtml = '<!doctype html>'+
 <section><div class="toolbar"><label>مفتاح الإدارة <input id="token" type="password" autocomplete="off"></label><button id="load">اتصال وتحديث</button><button class="alt" id="logout">إنهاء الجلسة</button></div><p id="message" role="status"></p><div id="stats" class="stats"></div></section>
 <div class="columns"><section><h2 id="editorTitle">مسودة جديدة</h2><form id="draft">
 <input type="hidden" name="revision">
-<div class="fields"><label>العنوان <input name="title" required maxlength="200"></label><label>معرّف تلقائي (يمكن تعديله قبل الحفظ) <input name="id" required pattern="[A-Za-z0-9_-]+" maxlength="80" dir="ltr"></label>
+<div class="fields"><label>العنوان <input name="title" required maxlength="200"></label><label>معرّف تلقائي (يمكن تعديله قبل الحفظ) <input name="id" required pattern="(?:[A-Za-z0-9_]|-)+" maxlength="80" dir="ltr"></label>
 <label>المتحدث <input name="speaker" maxlength="150"></label><label>المجال <select name="category_id"><option value="">غير مصنفة</option></select></label>
 <label>اسم السلسلة <input name="series_title" maxlength="150"></label><label>رقم الدرس (0 = غير محدد) <input type="number" name="series_number" min="0" max="9999" value="0"></label>
 <label>المدة بالثواني <input type="number" name="duration_seconds" min="1" max="86400" required></label></div>
@@ -74,7 +74,7 @@ byId('previewStored').onclick=()=>perform(async()=>{
   if(!editingId)return;
   try{
     byId('previewInfo').textContent='جارٍ جلب التسجيل المحفوظ...';
-    const r=await fetch('/admin/api/preview/'+encodeURIComponent(editingId),{headers:{Authorization:'Bearer '+token.value.trim()},cache:'no-store'});
+    const r=await fetch('/admin/api/preview/'+encodeURIComponent(editingId),{headers:{Authorization:'Bearer '+token.value.trim()},cache:'no-store',signal:AbortSignal.timeout(120000)});
     if(!r.ok)throw Error(apiError(await r.json(),r.status));
     const blob=await r.blob();
     if(blob.size<1||blob.size>25*1024*1024)throw Error('حجم التسجيل غير صالح للمعاينة.');
@@ -96,6 +96,6 @@ byId('upload').onclick=()=>perform(async()=>{
     form.elements.audio_key.value=result.audio_key;for(const name of flags)form.elements[name].checked=false;form.elements.rights_reference.value='';uploadStatus('تم الرفع بنجاح. راجع التسجيل ثم احفظ المسودة. لم يُنشر.');message.textContent='تم رفع الملف';
   }catch(e){uploadStatus(String(e.message||e),true);throw e;}finally{progress.hidden=true;}
 });
-form.onsubmit=e=>{e.preventDefault();perform(async()=>{byId('formMessage').textContent='جارٍ حفظ المسودة...';try{const data=Object.fromEntries(new FormData(form));data.duration_seconds=Number(data.duration_seconds);data.series_number=Number(data.series_number||0);for(const name of flags)data[name]=form.elements[name].checked;await api('draft',data);fresh();page=1;await refresh();message.textContent='تم حفظ المسودة. افتحها مجددًا للمراجعة أو النشر.';byId('formMessage').textContent=message.textContent;}catch(e){byId('formMessage').textContent=e.message;throw e;}});};
+form.onsubmit=e=>{e.preventDefault();perform(async()=>{byId('formMessage').textContent='جارٍ حفظ المسودة...';try{const data=Object.fromEntries(new FormData(form));if(!data.audio_key)throw Error('ارفع الملف الصوتي أولًا قبل حفظ المسودة.');data.duration_seconds=Number(data.duration_seconds);data.series_number=Number(data.series_number||0);for(const name of flags)data[name]=form.elements[name].checked;await api('draft',data);fresh();page=1;await refresh();message.textContent='تم حفظ المسودة. افتحها مجددًا للمراجعة أو النشر.';byId('formMessage').textContent=message.textContent;}catch(e){byId('formMessage').textContent=e.message;throw e;}});};
 fresh();
 </script></html>`;

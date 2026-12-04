@@ -149,7 +149,23 @@ export default {async fetch(request,env){
     if(path==='/v1/episodes'&&request.method==='GET'){
       const page=Number(url.searchParams.get('page')||1);
       if(!Number.isInteger(page)||page<1||page>500)return error('invalid page',400);
-      const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+' ORDER BY e.id DESC LIMIT 31 OFFSET ?').bind((page-1)*30).all();
+      const q=(url.searchParams.get('q')||'').trim();
+      const category=(url.searchParams.get('category')||'').trim();
+      const speaker=(url.searchParams.get('speaker')||'').trim();
+      const series=(url.searchParams.get('series')||'').trim();
+      if(q.length>120||category.length>150||speaker.length>150||series.length>150)return error('invalid filter',400);
+      const predicates=[],args=[];
+      for(const [column,value] of [['c.name',category],['s.name',speaker],['e.series_title',series]]){
+        if(value){predicates.push(column+'=?');args.push(value);}
+      }
+      // Search all eligible rows, not only the currently loaded client page.
+      // Exact Unicode substring matching; Arabic normalization is a later step.
+      if(q){
+        predicates.push("(instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(COALESCE(c.name,''),?)>0 OR instr(e.series_title,?)>0 OR instr(COALESCE(e.description,''),?)>0)");
+        args.push(q,q,q,q,q);
+      }
+      const extra=predicates.length?' AND '+predicates.join(' AND '):'';
+      const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+extra+' ORDER BY e.id DESC LIMIT 31 OFFSET ?').bind(...args,(page-1)*30).all();
       return json({items:results.slice(0,30).map(publicEpisode),next_page:results.length>30?page+1:null});
     }
     const match=/^\/v1\/(audio|download)\/([a-zA-Z0-9_-]{1,80})$/.exec(path);

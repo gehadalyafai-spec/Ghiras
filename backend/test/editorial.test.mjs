@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Script} from 'node:vm';
 import {publicationIssues} from '../src/editorial.mjs';
 import worker from '../src/worker.mjs';
 
@@ -27,4 +28,35 @@ test('admin HTML permits only blob audio playback and contains preview controls'
   const html=await r.text();
   assert.ok(html.includes('id="previewAudio"'));
   assert.ok(html.includes('id="formMessage"'));
+  const script=html.split('<script>')[1].split('</script>')[0];
+  assert.doesNotThrow(()=>new Script(script));
+});
+
+test('incomplete review returns explicit missing conditions, without publishing',async()=>{
+  const secret='a'.repeat(64);
+  const env={ADMIN_TOKEN:secret,DB:{prepare(){return {bind(){return {first:async()=>({...ready,revision:'v1',rights_reference:'',ads_free:0})}}}}}};
+  const r=await worker.fetch(new Request('https://example.test/admin/api/publish/one',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({revision:'v1'})}),env);
+  assert.equal(r.status,409);
+  assert.deepEqual((await r.json()).missing,['rights_reference','ads_review']);
+});
+test('public search binds filters and retains publication visibility checks',async()=>{
+  const query='test\u0027 OR 1=1';
+  const env={DB:{prepare(sql){
+    assert.match(sql,/e.status='published'/);
+    assert.match(sql,/rights_status='approved'/);
+    assert.ok(!sql.includes(query));
+    assert.match(sql,/c.name=\?/);
+    return {bind(...args){assert.deepEqual(args,['مجالس العلم',query,query,query,query,query,30]);return {all:async()=>({results:[]})}}};
+  }}};
+  const url=new URL('https://example.test/v1/episodes');
+  url.search=new URLSearchParams({q:query,category:'مجالس العلم',page:'2'});
+  const r=await worker.fetch(new Request(url),env);
+  assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{items:[],next_page:null});
+});
+test('public search rejects oversized filters before database access',async()=>{
+  const url=new URL('https://example.test/v1/episodes');
+  url.searchParams.set('q','x'.repeat(121));
+  const r=await worker.fetch(new Request(url),{});
+  assert.equal(r.status,400);
 });
