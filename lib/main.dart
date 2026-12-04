@@ -34,9 +34,9 @@ class GhirasApp extends StatelessWidget {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
         ),
         snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-        pageTransitionsTheme: const PageTransitionsTheme(builders: {
-          TargetPlatform.android: FadeThroughPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeThroughPageTransitionsBuilder(),
+        pageTransitionsTheme: PageTransitionsTheme(builders: {
+          TargetPlatform.android: const FadeThroughPageTransitionsBuilder(),
+          TargetPlatform.windows: const FadeThroughPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         }),
         navigationBarTheme: NavigationBarThemeData(
