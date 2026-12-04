@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:animations/animations.dart';
+import 'design/ghiras_design.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -14,7 +16,7 @@ class GhirasApp extends StatelessWidget {
   const GhirasApp({super.key});
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: _pine);
+    final scheme = ColorScheme.fromSeed(seedColor: _pine, surface: _paper);
     return MaterialApp(
       title: 'غِراس',
       debugShowCheckedModeBanner: false,
@@ -25,7 +27,18 @@ class GhirasApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: scheme,
         scaffoldBackgroundColor: _paper,
-        appBarTheme: const AppBarTheme(backgroundColor: _paper),
+        appBarTheme: const AppBarTheme(backgroundColor: _paper, surfaceTintColor: Colors.transparent, centerTitle: false),
+        dividerTheme: const DividerThemeData(color: Color(0xFFE5E3D9)),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true, fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+        ),
+        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: FadeThroughPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeThroughPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        }),
         navigationBarTheme: NavigationBarThemeData(
           backgroundColor: _paper,
           indicatorColor: scheme.primaryContainer,
@@ -55,6 +68,7 @@ class _GhirasHomeState extends State<GhirasHome> {
   LocalEpisode? _current;
   int _tab = 0;
   String _query = '';
+  final _searchController = TextEditingController();
   bool _busy = false;
   bool _onlyFavorites = false;
 
@@ -130,9 +144,46 @@ class _GhirasHomeState extends State<GhirasHome> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     final player = _player;
     if (player != null) unawaited(player.dispose());
     super.dispose();
+  }
+
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _tab = index);
+  }
+
+  void _showPlayer() {
+    final player = _player;
+    final episode = _current;
+    if (player == null || episode == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: _pine,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(4))),
+            Row(children: [
+              const Expanded(child: Text('مجلس الاستماع', style: TextStyle(color: Colors.white70, fontSize: 15))),
+              IconButton(tooltip: 'إغلاق المشغل', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white)),
+            ]),
+            const SizedBox(height: 12),
+            const SizedBox(width: 250, height: 250, child: GhirasArtwork()),
+            const SizedBox(height: 24),
+            _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player)),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
@@ -166,7 +217,7 @@ class _GhirasHomeState extends State<GhirasHome> {
               if (wide)
                 NavigationRail(
                   selectedIndex: _tab,
-                  onDestinationSelected: (index) => setState(() => _tab = index),
+                  onDestinationSelected: _selectTab,
                   extended: constraints.maxWidth >= 1150,
                   labelType: constraints.maxWidth >= 1150 ? null : NavigationRailLabelType.all,
                   backgroundColor: _paper,
@@ -183,16 +234,25 @@ class _GhirasHomeState extends State<GhirasHome> {
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 980),
-                          child: switch (_tab) {
-                            0 => _home(),
-                            1 => _libraryPage(false),
-                            _ => _libraryPage(true),
-                          },
+                          child: PageTransitionSwitcher(
+                            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 280),
+                            transitionBuilder: (child, animation, secondaryAnimation) => FadeThroughTransition(
+                              animation: animation, secondaryAnimation: secondaryAnimation, fillColor: Colors.transparent, child: child,
+                            ),
+                            child: KeyedSubtree(
+                              key: ValueKey(_tab),
+                              child: switch (_tab) {
+                                0 => _home(),
+                                1 => _libraryPage(false),
+                                _ => _libraryPage(true),
+                              },
+                            ),
+                          ),
                         ),
                       ),
                     ),
                     if (_current != null && _player != null)
-                      _PlayerPanel(player: _player!, episode: _current!, onPlay: () => _play(_player!)),
+                      _MiniPlayer(player: _player!, episode: _current!, onPlay: () => _play(_player!), onExpand: _showPlayer),
                   ],
                 ),
               ),
@@ -202,62 +262,32 @@ class _GhirasHomeState extends State<GhirasHome> {
       ),
       bottomNavigationBar: MediaQuery.sizeOf(context).width >= 850
           ? null
-          : NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (index) => setState(() => _tab = index),
-              destinations: destinations,
-            ),
+          : GhirasNavigation(index: _tab, onSelected: _selectTab, destinations: destinations),
     );
   }
 
   Widget _home() => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+    key: const PageStorageKey('home-scroll'),
+    padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
     children: [
-      Container(
-        padding: const EdgeInsets.all(26),
-        decoration: BoxDecoration(
-          color: _pine,
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.spa_outlined, color: _gold, size: 44),
-          const SizedBox(height: 25),
-          const Text('للقلب نصيب من يومك', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 30)),
-          const SizedBox(height: 10),
-          const Text('مواعظ وفوائد إيمانية، في مساحة استماع هادئة.', style: TextStyle(color: Color(0xFFE1E8DE), fontSize: 16, height: 1.8)),
-          const SizedBox(height: 22),
-          const Text('بلا إعلانات • بلا موسيقى • بلا مقابل', style: TextStyle(color: _gold, fontSize: 13)),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: _busy ? null : _import,
-            style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: _pine),
-            icon: const Icon(Icons.audio_file_outlined),
-            label: const Text('جرّب بملف صوتي من جهازك'),
-          ),
-        ]),
-      ),
-      const SizedBox(height: 28),
-      const Text('مجالات غِراس', style: TextStyle(color: _pine, fontWeight: FontWeight.bold, fontSize: 22)),
-      const SizedBox(height: 6),
-      const Text('تصنيفات مقترحة للمكتبة المستقبلية؛ لم يُنشر محتوى بعد.'),
+      const Text('مساحة للروح', style: TextStyle(fontSize: 13, color: Color(0xFF657469), fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      const Text('السلام عليكم', style: TextStyle(fontSize: 30, color: _pine, fontWeight: FontWeight.w800)),
       const SizedBox(height: 16),
-      Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (final title in ['رقائق القلوب', 'التوبة والإنابة', 'تزكية النفس', 'أسماء الله الحسنى', 'اليوم الآخر', 'السيرة والقدوات', 'الصبر والابتلاء', 'مجالس العلم'])
-            Chip(avatar: const Icon(Icons.spa_outlined, size: 18), label: Text(title)),
-        ],
-      ),
+      GhirasHero(onImport: _busy ? null : _import),
       const SizedBox(height: 30),
-      const Text('مكتبتي المحلية', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _pine)),
+      GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة'),
+      const SizedBox(height: 12),
+      const GhirasCategories(),
+      const SizedBox(height: 28),
+      GhirasSection(title: 'مكتبتي المحلية', subtitle: 'ملفاتك الصوتية على هذا الجهاز', action: 'عرض الكل', onAction: () => _selectTab(1)),
       const SizedBox(height: 12),
       if (_library.isEmpty)
-        const Text('أضف ملفًا صوتيًا تملك حق استخدامه لتجربة المشغل.')
+        GhirasEmpty(onImport: _busy ? null : _import)
       else
         ..._library.take(3).map(_episodeTile),
       const SizedBox(height: 24),
-      const Text('نسخة تأسيسية 0.1 — لا اتصال بالسحابة ولا تسجيل دخول.', style: TextStyle(color: Colors.black54)),
+      const Center(child: Text('غِراس • نسخة محلية تجريبية', style: TextStyle(color: Colors.black54, fontSize: 12))),
     ],
   );
 
@@ -266,17 +296,19 @@ class _GhirasHomeState extends State<GhirasHome> {
     final episodes = _library.where((item) =>
       (search ? item.title.toLowerCase().contains(query) : !_onlyFavorites || _favorites.contains(item.path))).toList();
     return ListView(
+      key: PageStorageKey(search ? 'search-scroll' : 'library-scroll'),
       padding: const EdgeInsets.all(24),
       children: [
         Text(search ? 'ابحث في مكتبتك' : 'مكتبتي', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: _pine)),
         const SizedBox(height: 16),
         if (search)
           TextField(
+            controller: _searchController,
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
               hintText: 'اسم الملف الصوتي',
-              border: OutlineInputBorder(),
+              border: InputBorder.none,
             ),
           )
         else
@@ -305,9 +337,13 @@ class _GhirasHomeState extends State<GhirasHome> {
   }
 
   Widget _episodeTile(LocalEpisode episode) => Card(
+    color: Colors.white,
+    surfaceTintColor: Colors.transparent,
+    margin: const EdgeInsets.only(bottom: 8),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     elevation: 0,
     child: ListTile(
-      leading: const CircleAvatar(child: Icon(Icons.headphones)),
+      leading: const SizedBox(width: 50, height: 50, child: GhirasArtwork()),
       title: Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: const Text('ملف محلي'),
       onTap: _busy ? null : () => _open(episode),
@@ -318,6 +354,59 @@ class _GhirasHomeState extends State<GhirasHome> {
           if (!_favorites.add(episode.path)) _favorites.remove(episode.path);
         }),
       ),
+    ),
+  );
+}
+
+class _MiniPlayer extends StatelessWidget {
+  const _MiniPlayer({required this.player, required this.episode, required this.onPlay, required this.onExpand});
+  final AudioPlayer player;
+  final LocalEpisode episode;
+  final Future<void> Function() onPlay;
+  final VoidCallback onExpand;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+    child: Material(
+      color: _pine, borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        InkWell(
+          onTap: onExpand,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(children: [
+              const SizedBox(width: 44, height: 44, child: GhirasArtwork()),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                const Text('مجلس الاستماع', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ])),
+              StreamBuilder<PlayerState>(
+                stream: player.playerStateStream, initialData: player.playerState,
+                builder: (context, snapshot) {
+                  final playing = snapshot.data?.playing == true && snapshot.data?.processingState != ProcessingState.completed;
+                  return IconButton.filled(
+                    tooltip: playing ? 'إيقاف مؤقت' : 'تشغيل',
+                    style: IconButton.styleFrom(backgroundColor: _gold, foregroundColor: _pine),
+                    onPressed: playing ? () => player.pause() : onPlay,
+                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                  );
+                },
+              ),
+              IconButton(onPressed: onExpand, tooltip: 'توسيع المشغل', icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white)),
+            ]),
+          ),
+        ),
+        StreamBuilder<Duration>(
+          stream: player.positionStream, initialData: player.position,
+          builder: (context, snapshot) {
+            final total = player.duration?.inMilliseconds ?? 0;
+            final fraction = total == 0 ? 0.0 : ((snapshot.data?.inMilliseconds ?? 0) / total).clamp(0.0, 1.0).toDouble();
+            return Directionality(textDirection: TextDirection.ltr, child: LinearProgressIndicator(value: fraction, minHeight: 3, color: _gold, backgroundColor: Colors.white12));
+          },
+        ),
+      ]),
     ),
   );
 }

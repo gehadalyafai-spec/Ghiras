@@ -8,6 +8,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('غِراس'), findsOneWidget);
     expect(find.text('للقلب نصيب من يومك'), findsOneWidget);
+    expect(find.text('مجالات غِراس'), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'مكتبتي'));
     await tester.pumpAndSettle();
     expect(find.text('مكتبتك خالية الآن'), findsOneWidget);
