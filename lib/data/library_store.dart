@@ -4,11 +4,13 @@ import 'dart:math';
 import 'package:path_provider/path_provider.dart';
 
 class LocalEpisode {
-  const LocalEpisode(this.title, this.path, this.id, {this.speaker = '', this.category = ''});
-  final String title, path, id, speaker, category;
+  const LocalEpisode(this.title, this.path, this.id, {this.speaker = '', this.category = '', this.downloadKey = ''});
+  final String title, path, id, speaker, category, downloadKey;
   LocalEpisode withDetails({required String title, required String speaker, required String category}) =>
-      LocalEpisode(title, path, id, speaker: speaker, category: category);
-  Map<String, Object> toJson() => {'title': title, 'id': id, 'speaker': speaker, 'category': category};
+      LocalEpisode(title, path, id, speaker: speaker, category: category, downloadKey: downloadKey);
+  LocalEpisode asDownload({required String speaker, required String key}) =>
+      LocalEpisode(title, path, id, speaker: speaker, category: category, downloadKey: key);
+  Map<String, Object> toJson() => {'title': title, 'id': id, 'speaker': speaker, 'category': category, 'downloadKey': downloadKey};
 }
 
 class ListeningNote {
@@ -78,6 +80,7 @@ class DiskLibraryStore implements LibraryStore {
         episodes.add(LocalEpisode(row['title'] as String, path, id,
           speaker: row['speaker'] is String ? row['speaker'] as String : '',
           category: row['category'] is String ? row['category'] as String : '',
+          downloadKey: row['downloadKey'] is String ? row['downloadKey'] as String : '',
         ));
       }
     }

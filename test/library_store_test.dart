@@ -38,11 +38,14 @@ void main() {
       await store.save(LibrarySnapshot(episodes: [e]));
       expect((await store.load()).favorites, isEmpty);
       final edited = e.withDetails(title: 'عنوان جديد', speaker: 'متحدث', category: 'تزكية النفس');
-      await store.save(LibrarySnapshot(episodes: [edited]));
+      final downloaded = edited.asDownload(speaker: 'متحدث', key: 'https://catalog.example/v1/audio/lesson-1');
+      await store.save(LibrarySnapshot(episodes: [downloaded]));
       final loaded = (await store.load()).episodes.single;
       expect(loaded.title, 'عنوان جديد');
       expect(loaded.speaker, 'متحدث');
       expect(loaded.category, 'تزكية النفس');
+      expect(loaded.downloadKey, 'https://catalog.example/v1/audio/lesson-1');
+      expect(loaded.withDetails(title: 'آخر', speaker: '', category: '').downloadKey, loaded.downloadKey);
       await store.save(const LibrarySnapshot());
       await store.deleteAudio(e.id);
       expect(await File(e.path).exists(), isFalse);

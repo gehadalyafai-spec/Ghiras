@@ -167,11 +167,48 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       return;
     }
     final selected = await Navigator.of(context).push<PublicEpisode>(MaterialPageRoute<PublicEpisode>(
-      builder: (_) => PublicCatalogPage(catalog: catalog),
+      builder: (_) => PublicCatalogPage(
+        catalog: catalog,
+        isDownloaded: (episode) => _library.any((local) => local.downloadKey == catalog.downloadKey(episode)),
+        onDownload: (episode, progress) => _downloadPublic(catalog, episode, progress),
+      ),
     ));
     if (!mounted || selected == null) return;
+    for (final local in _library) {
+      if (local.downloadKey == catalog.downloadKey(selected)) {
+        await _open(local);
+        return;
+      }
+    }
     await _open(LocalEpisode(selected.title, selected.audioUri.toString(),
       'remote:${selected.id}', speaker: selected.speaker), atMs: 0);
+  }
+
+  Future<void> _downloadPublic(PublicCatalog catalog, PublicEpisode episode, void Function(double?) progress) async {
+    if (_busy || !_storeReady) throw StateError('Library unavailable');
+    if (_library.any((local) => local.downloadKey == catalog.downloadKey(episode))) return;
+    _checkpoint(force: true);
+    setState(() => _busy = true);
+    LocalEpisode? saved;
+    var committed = false;
+    try {
+      saved = await catalog.download(episode, _store, onProgress: progress);
+      final updated = LibrarySnapshot(
+        episodes: [..._library, saved], favorites: Set.of(_favorites),
+        positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
+      );
+      await _store.save(updated);
+      committed = true;
+      final downloaded = saved;
+      if (mounted) setState(() => _library.add(downloaded));
+    } finally {
+      if (!committed && saved != null) {
+        try { await _store.deleteAudio(saved.id); } catch (error) {
+          debugPrint('[Ghiras/download] cleanup: $error');
+        }
+      }
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _checkpoint({bool force = false}) {
@@ -920,6 +957,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       : (_categoryFilter == null || item.category == _categoryFilter) && (switch (_libraryFilter) {
           1 => _favorites.contains(item.id),
           2 => _recent.contains(item.id),
+          3 => item.downloadKey.isNotEmpty,
           _ => true,
         })).toList();
     if (!search && _libraryFilter == 2) {
@@ -950,6 +988,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             ChoiceChip(label: const Text('الكل'), selected: _libraryFilter == 0, onSelected: (_) => setState(() => _libraryFilter = 0)),
             ChoiceChip(label: const Text('المفضلة'), selected: _libraryFilter == 1, onSelected: (_) => setState(() => _libraryFilter = 1)),
             ChoiceChip(label: const Text('الأخيرة'), selected: _libraryFilter == 2, onSelected: (_) => setState(() => _libraryFilter = 2)),
+            ChoiceChip(label: const Text('التنزيلات'), selected: _libraryFilter == 3, onSelected: (_) => setState(() => _libraryFilter = 3)),
           ]),
         if (!search) ...[
           if (_categoryFilter != null) Align(alignment: AlignmentDirectional.centerStart, child: InputChip(label: Text(_categoryFilter!), onDeleted: () => setState(() => _categoryFilter = null))),
@@ -1003,9 +1042,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       subtitle: Text([
         if (episode.speaker.isNotEmpty) episode.speaker,
         if (episode.category.isNotEmpty) episode.category,
+        if (episode.downloadKey.isNotEmpty) 'متاحة دون إنترنت',
         if ((_positions[episode.id] ?? 0) > 0)
           'استكمال من ${_PlayerPanel._time(Duration(milliseconds: _positions[episode.id]!))}',
-        if (episode.speaker.isEmpty && episode.category.isEmpty && (_positions[episode.id] ?? 0) == 0)
+        if (episode.speaker.isEmpty && episode.category.isEmpty && episode.downloadKey.isEmpty && (_positions[episode.id] ?? 0) == 0)
           'ملف محلي',
       ].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
       onTap: _busy ? null : () => _open(episode),

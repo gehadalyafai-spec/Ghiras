@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'library_store.dart';
 
 class PublicEpisode {
   const PublicEpisode({required this.id, required this.title, required this.speaker,
@@ -41,6 +42,59 @@ class PublicCatalog {
   }
   final Uri origin;
   static const configuredUrl = String.fromEnvironment('GHIRAS_CATALOG_URL');
+
+  static const maxDownloadBytes = 250 * 1024 * 1024;
+
+  String downloadKey(PublicEpisode episode) => origin.resolve('/v1/audio/${episode.id}').toString();
+
+  static String? extensionForMime(String? mime) => switch (mime?.toLowerCase()) {
+    'audio/mpeg' => 'mp3',
+    'audio/mp4' || 'audio/x-m4a' => 'm4a',
+    'audio/aac' => 'aac',
+    'audio/wav' || 'audio/x-wav' => 'wav',
+    'audio/flac' || 'audio/x-flac' => 'flac',
+    _ => null,
+  };
+
+  Future<LocalEpisode> download(PublicEpisode episode, LibraryStore store,
+      {required void Function(double?) onProgress}) async {
+    if (!episode.downloadAllowed ||
+        !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(episode.id) ||
+        episode.audioUri != origin.resolve('/v1/audio/${episode.id}')) {
+      throw const FormatException('Download not authorized');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client.getUrl(origin.resolve('/v1/download/${episode.id}')).timeout(const Duration(seconds: 15));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) throw HttpException('Download HTTP ${response.statusCode}');
+      final extension = extensionForMime(response.headers.contentType?.mimeType);
+      if (extension == null) throw const FormatException('Unsupported audio type');
+      final length = response.contentLength;
+      if (length == 0 || length > maxDownloadBytes) throw const FormatException('Invalid download size');
+      var received = 0;
+      Stream<List<int>> checkedStream() async* {
+        await for (final chunk in response.timeout(const Duration(seconds: 30))) {
+          received += chunk.length;
+          if (received > maxDownloadBytes || (length >= 0 && received > length)) {
+            throw const FormatException('Download exceeds size limit');
+          }
+          yield chunk;
+          onProgress(length > 0 ? received / length : null);
+        }
+        if (received == 0 || (length >= 0 && received != length)) {
+          throw const FormatException('Incomplete download');
+        }
+      }
+      onProgress(length > 0 ? 0.0 : null);
+      final saved = await store.importStream(episode.title, checkedStream(), extension);
+      return saved.asDownload(speaker: episode.speaker, key: downloadKey(episode));
+    } finally {
+      client.close(force: true);
+    }
+  }
 
   Future<CatalogPage> fetchPage(int page) async {
     if (page < 1 || page > 500) throw ArgumentError.value(page);
