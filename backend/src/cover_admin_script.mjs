@@ -9,6 +9,7 @@ function resetCover(){
   updateCoverControls();
 }
 function openCover(row){
+  if(busy)return;
   resetCover();coverTarget=row;byId('coverTitle').textContent='غلاف: '+row.title;
   showPanel('coverPanel');updateCoverControls();
 }

@@ -4,15 +4,15 @@ import {runInNewContext} from 'node:vm';
 import {adminHtml} from '../src/admin.mjs';
 import worker from '../src/worker.mjs';
 
-function harness(fetcher){
+function harness(fetcher,{missingControl}={}){
   const element=()=>({value:'',dataset:{},classList:{contains:()=>false,add(){},remove(){}},
     pause(){},load(){},removeAttribute(){},replaceChildren(){},append(){},setAttribute(){},
     scrollIntoView(){},querySelectorAll(){return[];},querySelector(){return element();},reset(){}});
   const nodes=Object.fromEntries([...adminHtml.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]));
   nodes.draft.elements=Object.fromEntries([...adminHtml.matchAll(/\bname="([^"]+)"/g)].map(m=>[m[1],element()]));
-  const document={getElementById:id=>nodes[id]||null,querySelectorAll:()=>[],createElement:element,createTextNode:s=>s};
+  const document={getElementById:id=>id===missingControl?null:nodes[id]||null,querySelectorAll:()=>[],createElement:element,createTextNode:s=>s};
   runInNewContext(adminHtml.split('<script>')[1].split('</script>')[0],{
-    document,crypto:{getRandomValues:a=>a},fetch:fetcher,Option:function(){},URLSearchParams,AbortSignal
+    document,crypto:{getRandomValues:a=>a},fetch:fetcher,Option:function(){},URLSearchParams,AbortSignal,console:{error(){}}
   });
   nodes.token.value='a'.repeat(64);
   return nodes;
@@ -43,4 +43,18 @@ test('authentication probe cannot be used anonymously or require database access
   const r=await worker.fetch(new Request(url,{headers:{Authorization:'Bearer '+secret}}),{ADMIN_TOKEN:secret});
   assert.equal(r.status,200);
   assert.deepEqual(await r.json(),{ok:true});
+});
+
+test('connection still runs if an unrelated save button is missing, while reporting the actual control',async()=>{
+  const calls=[];
+  const nodes=harness(async path=>{
+    calls.push(path);
+    return {ok:true,status:200,json:async()=>path.endsWith('ping')?{ok:true}:path.endsWith('overview')?{counts:{},categories:[]}:{items:[],next_page:null}};
+  },{missingControl:'saveDraft'});
+  await nodes.load.onclick();
+  assert.equal(calls.length,3);
+  assert.equal(nodes.load.disabled,false);
+  assert.equal(nodes.logout.disabled,false);
+  assert.match(nodes.message.textContent,/تم تحديث المكتبة/);
+  assert.match(nodes.message.textContent,/saveDraft/);
 });
