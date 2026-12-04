@@ -5,13 +5,26 @@ import 'package:path_provider/path_provider.dart';
 import 'app_preferences.dart';
 
 class LocalEpisode {
-  const LocalEpisode(this.title, this.path, this.id, {this.speaker = '', this.category = '', this.downloadKey = ''});
-  final String title, path, id, speaker, category, downloadKey;
-  LocalEpisode withDetails({required String title, required String speaker, required String category}) =>
-      LocalEpisode(title, path, id, speaker: speaker, category: category, downloadKey: downloadKey);
+  const LocalEpisode(this.title, this.path, this.id, {
+    this.speaker = '', this.category = '', this.downloadKey = '',
+    this.series = '', this.seriesNumber = 0,
+  });
+  final String title, path, id, speaker, category, downloadKey, series;
+  final int seriesNumber;
+
+  LocalEpisode withDetails({required String title, required String speaker, required String category,
+      String? series, int? seriesNumber}) =>
+      LocalEpisode(title, path, id, speaker: speaker, category: category, downloadKey: downloadKey,
+        series: series ?? this.series, seriesNumber: seriesNumber ?? this.seriesNumber);
+
   LocalEpisode asDownload({required String speaker, required String key}) =>
-      LocalEpisode(title, path, id, speaker: speaker, category: category, downloadKey: key);
-  Map<String, Object> toJson() => {'title': title, 'id': id, 'speaker': speaker, 'category': category, 'downloadKey': downloadKey};
+      LocalEpisode(title, path, id, speaker: speaker, category: category, downloadKey: key,
+        series: series, seriesNumber: seriesNumber);
+
+  Map<String, Object> toJson() => {
+    'title': title, 'id': id, 'speaker': speaker, 'category': category, 'downloadKey': downloadKey,
+    'series': series, 'seriesNumber': seriesNumber,
+  };
 }
 
 class ListeningNote {
@@ -98,6 +111,8 @@ class DiskLibraryStore implements LibraryStore {
           speaker: row['speaker'] is String ? row['speaker'] as String : '',
           category: row['category'] is String ? row['category'] as String : '',
           downloadKey: row['downloadKey'] is String ? row['downloadKey'] as String : '',
+          series: row['series'] is String ? row['series'] as String : '',
+          seriesNumber: row['seriesNumber'] is int && (row['seriesNumber'] as int) > 0 && (row['seriesNumber'] as int) <= 9999 ? row['seriesNumber'] as int : 0,
         ));
       }
     }

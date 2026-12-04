@@ -24,6 +24,8 @@ void main() {
       await index.writeAsString(jsonEncode(oldCatalog));
       final restored = await DiskLibraryStore(root: root).load();
       expect(restored.episodes.single.title, 'اختبار');
+      expect(restored.episodes.single.series, isEmpty);
+      expect(restored.episodes.single.seriesNumber, 0);
       expect(restored.favorites, {e.id});
       expect(restored.positions[e.id], 12345);
       expect(restored.recent, [e.id]);
@@ -43,7 +45,7 @@ void main() {
       await expectLater(store.importStream('فارغ', const Stream<List<int>>.empty(), 'mp3'), throwsFormatException);
       await store.save(LibrarySnapshot(episodes: [e]));
       expect((await store.load()).favorites, isEmpty);
-      final edited = e.withDetails(title: 'عنوان جديد', speaker: 'متحدث', category: 'تزكية النفس');
+      final edited = e.withDetails(title: 'عنوان جديد', speaker: 'متحدث', category: 'تزكية النفس', series: 'زاد القلب', seriesNumber: 3);
       final downloaded = edited.asDownload(speaker: 'متحدث', key: 'https://catalog.example/v1/audio/lesson-1');
       await store.save(LibrarySnapshot(episodes: [downloaded], preferences: const AppPreferences(appearance: GhirasAppearance.dark, reduceMotion: true), listeningLists: [
         ListeningList(id: 'list-1', name: 'مجالس الصباح', episodeIds: [e.id, 'missing', e.id]),
@@ -55,6 +57,9 @@ void main() {
       expect(loaded.title, 'عنوان جديد');
       expect(loaded.speaker, 'متحدث');
       expect(loaded.category, 'تزكية النفس');
+      expect(loaded.series, 'زاد القلب');
+      expect(loaded.seriesNumber, 3);
+      expect(loaded.withDetails(title: 'آخر', speaker: '', category: '').seriesNumber, 3);
       expect(loaded.downloadKey, 'https://catalog.example/v1/audio/lesson-1');
       final prefs = (await store.load()).preferences;
       expect(prefs.appearance, GhirasAppearance.dark);

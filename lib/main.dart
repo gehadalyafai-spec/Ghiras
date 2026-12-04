@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'data/library_store.dart';
+import 'data/library_directory.dart';
+import 'design/library_directory_page.dart';
 import 'data/app_preferences.dart';
 import 'design/ghiras_theme.dart';
 import 'design/settings_page.dart';
@@ -382,9 +384,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final playId = saved.playId;
     if (!mounted || playId == null || _busy) return;
     final list = _lists.firstWhere((item) => item.id == playId);
-    final ids = list.episodeIds.where((id) => _episodeById(id) != null).toList();
+    await _startOrderedPlayback(list.name, list.episodeIds);
+  }
+
+  Future<void> _startOrderedPlayback(String name, Iterable<String> episodeIds) async {
+    if (_busy || _advancing || !mounted) return;
+    final ids = episodeIds.where((id) => _episodeById(id) != null).toList();
     if (ids.isEmpty) return;
-    _queue.start(list.name, ids);
+    _queue.start(name, ids);
     _advancing = true;
     try {
       await _open(_episodeById(ids.first)!, atMs: 0, queued: true, showPlayer: false);
@@ -876,11 +883,46 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _browseDirectory(DirectorySection section) async {
+    if (_busy || !_storeReady) return;
+    final selection = await Navigator.of(context).push<DirectorySelection>(MaterialPageRoute<DirectorySelection>(
+      builder: (_) => LibraryDirectoryPage(episodes: List.of(_library), initialSection: section),
+    ));
+    if (!mounted || selection == null || selection.episodeIds.isEmpty || _busy) return;
+    final seriesName = selection.seriesName;
+    if (seriesName != null) {
+      await _startOrderedPlayback(seriesName, selection.episodeIds);
+    } else {
+      final episode = _episodeById(selection.episodeIds.first);
+      if (episode != null) {
+        await _open(episode);
+      }
+    }
+  }
+
+  int? _parseSeriesNumber(String value) {
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    var normalized = value.trim();
+    for (var i = 0; i < 10; i++) {
+      normalized = normalized.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
+    }
+    return int.tryParse(normalized);
+  }
+
+  bool _validSeriesNumber(String value) {
+    if (value.trim().isEmpty) return true;
+    final parsed = _parseSeriesNumber(value);
+    return parsed != null && parsed >= 1 && parsed <= 9999;
+  }
+
   Future<void> _editEpisode(LocalEpisode episode) async {
     if (_busy) return;
     var title = episode.title;
     var speaker = episode.speaker;
     var category = episode.category;
+    var series = episode.series;
+    var number = episode.seriesNumber == 0 ? '' : episode.seriesNumber.toString();
     final result = await showDialog<LocalEpisode>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(builder: (context, updateDialog) => AlertDialog(
@@ -903,11 +945,22 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             ],
             onChanged: (value) => updateDialog(() => category = value ?? ''),
           ),
+          const SizedBox(height: 12),
+          TextFormField(initialValue: series, maxLength: 120,
+            onChanged: (value) => updateDialog(() => series = value),
+            decoration: const InputDecoration(labelText: 'اسم السلسلة (اختياري)')),
+          TextFormField(initialValue: number, keyboardType: TextInputType.number, maxLength: 4,
+            enabled: series.trim().isNotEmpty,
+            onChanged: (value) => updateDialog(() => number = value),
+            decoration: const InputDecoration(labelText: 'رقم الدرس في السلسلة (اختياري)')),
+          if (series.trim().isNotEmpty && number.trim().isNotEmpty && !_validSeriesNumber(number))
+            const Text('أدخل رقمًا صحيحًا من 1 إلى 9999.'),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-          FilledButton(onPressed: title.trim().isEmpty ? null : () => Navigator.pop(dialogContext,
-            episode.withDetails(title: title.trim(), speaker: speaker.trim(), category: category)),
+          FilledButton(onPressed: title.trim().isEmpty || (series.trim().isNotEmpty && !_validSeriesNumber(number)) ? null : () => Navigator.pop(dialogContext,
+            episode.withDetails(title: title.trim(), speaker: speaker.trim(), category: category,
+              series: series.trim(), seriesNumber: series.trim().isEmpty ? 0 : _parseSeriesNumber(number) ?? 0)),
             child: const Text('حفظ')),
         ],
       )),
@@ -1011,20 +1064,31 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       const SizedBox(height: 14),
       GhirasCategories(onSelected: _openCategory),
       const SizedBox(height: 24),
-      Text('المتحدثون في مكتبتي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
-      const SizedBox(height: 8),
-      if (_library.every((e) => e.speaker.isEmpty))
-        const Text('أضف اسم المتحدث من بيانات الصوتية لتصفّح تسجيلاته هنا.')
-      else
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final speaker in _library.map((e) => e.speaker).where((s) => s.isNotEmpty).toSet())
-            ActionChip(avatar: const Icon(Icons.person_outline, size: 18), label: Text(speaker), onPressed: () {
-              _searchController.text = speaker;
-              setState(() { _query = speaker; _tab = 2; });
-            }),
-        ]),
+      const GhirasSection(title: 'دليل مكتبتي', subtitle: 'تصفّح الصوتيات حسب المتحدث أو السلسلة'),
+      const SizedBox(height: 10),
+      _directoryShortcuts(),
     ],
   );
+
+  Widget _directoryShortcuts() {
+    final directory = LibraryDirectory(_library);
+    return Column(children: [
+      Card(child: ListTile(
+        leading: Icon(Icons.person_outline, color: GhirasTheme.ink(context)),
+        title: const Text('المتحدثون في مكتبتي'),
+        subtitle: Text('${directory.speakers.length} متحدث'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: _busy || !_storeReady ? null : () => _browseDirectory(DirectorySection.speakers),
+      )),
+      Card(child: ListTile(
+        leading: Icon(Icons.auto_stories_outlined, color: GhirasTheme.ink(context)),
+        title: const Text('السلاسل العلمية والإيمانية'),
+        subtitle: Text('${directory.series.length} سلسلة'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: _busy || !_storeReady ? null : () => _browseDirectory(DirectorySection.series),
+      )),
+    ]);
+  }
 
   LocalEpisode? get _lastEpisode {
     if (_recent.isEmpty) return null;
@@ -1066,7 +1130,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: () => _selectTab(3)),
       const SizedBox(height: 12),
       GhirasCategories(compact: true, onSelected: _openCategory),
-      const SizedBox(height: 22),
+      const SizedBox(height: 18),
       GhirasSection(title: 'مكتبتي المحلية', subtitle: 'ملفاتك الصوتية على هذا الجهاز', action: 'عرض الكل', onAction: () => _selectTab(1)),
       const SizedBox(height: 12),
       if (_library.isEmpty)
@@ -1079,9 +1143,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   );
 
   Widget _libraryPage(bool search) {
-    final query = normalizeArabicSearch(_query);
     final episodes = _library.where((item) => search
-      ? normalizeArabicSearch('${item.title} ${item.speaker} ${item.category}').contains(query)
+      ? LibraryDirectory.matches(item, _query)
       : (_categoryFilter == null || item.category == _categoryFilter) && (switch (_libraryFilter) {
           1 => _favorites.contains(item.id),
           2 => _recent.contains(item.id),
@@ -1107,7 +1170,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'العنوان أو المتحدث أو المجال',
+              hintText: 'عنوان، متحدث، مجال أو سلسلة',
               border: InputBorder.none,
             ),
           )
@@ -1176,10 +1239,11 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       subtitle: Text([
         if (episode.speaker.isNotEmpty) episode.speaker,
         if (episode.category.isNotEmpty) episode.category,
+        if (episode.series.isNotEmpty) episode.seriesNumber > 0 ? '${episode.series} · الدرس ${episode.seriesNumber}' : episode.series,
         if (episode.downloadKey.isNotEmpty) 'متاحة دون إنترنت',
         if ((_positions[episode.id] ?? 0) > 0)
           'استكمال من ${_PlayerPanel._time(Duration(milliseconds: _positions[episode.id]!))}',
-        if (episode.speaker.isEmpty && episode.category.isEmpty && episode.downloadKey.isEmpty && (_positions[episode.id] ?? 0) == 0)
+        if (episode.speaker.isEmpty && episode.category.isEmpty && episode.series.isEmpty && episode.downloadKey.isEmpty && (_positions[episode.id] ?? 0) == 0)
           'ملف محلي',
       ].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
       onTap: _busy ? null : () => _open(episode),
