@@ -5,35 +5,109 @@ import 'ghiras_theme.dart';
 const _forest = Color(0xFF173D32);
 const _gold = Color(0xFFDBC58F);
 
-/// Scale-aware original botanical identity, rendered entirely offline.
+/// Original geometric and botanical covers, generated entirely offline.
 class GhirasArtwork extends StatelessWidget {
-  const GhirasArtwork({super.key, this.seed = ''});
-  final String seed;
+  const GhirasArtwork({super.key, this.seed = '', this.category = '', this.title = ''});
+  final String seed, category, title;
+
+  static int variantFor(String seed, String category) {
+    final known = GhirasCategories.entries.indexWhere((item) => item.$1 == category);
+    if (known >= 0) return known;
+    var hash = 0;
+    for (final code in seed.codeUnits) {
+      hash = (hash * 31 + code) & 0x7fffffff;
+    }
+    return hash % 8;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final palette = [
-      const Color(0xFF285348), const Color(0xFF344F48),
-      const Color(0xFF415449), const Color(0xFF344D59),
+    final variant = variantFor(seed, category);
+    const colors = [
+      (Color(0xFF224D3E), Color(0xFF112A25)),
+      (Color(0xFF735A36), Color(0xFF382F22)),
+      (Color(0xFF47644D), Color(0xFF20392C)),
+      (Color(0xFF484967), Color(0xFF27283C)),
+      (Color(0xFF5F5548), Color(0xFF302A26)),
+      (Color(0xFF38596A), Color(0xFF1F3444)),
+      (Color(0xFF5C4659), Color(0xFF352936)),
+      (Color(0xFF46625F), Color(0xFF243C3A)),
     ];
-    final variant = seed.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % palette.length;
+    final palette = colors[variant];
     return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
       child: LayoutBuilder(builder: (context, bounds) {
         final side = math.min(bounds.maxWidth, bounds.maxHeight);
+        final large = side >= 160;
         return DecoratedBox(
           decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
-            colors: [palette[variant], _forest],
+            colors: [palette.$1, palette.$2],
           )),
           child: CustomPaint(
-            painter: _BotanicalPainter(variant: variant),
-            child: Center(child: Icon(Icons.spa_outlined,
-              size: (side * .23).clamp(22.0, 86.0).toDouble(), color: _gold)),
+            painter: _CoverPainter(variant),
+            child: Center(child: Padding(
+              padding: EdgeInsets.all(large ? 18 : 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(GhirasCategories.entries[variant].$2,
+                  size: (side * (large ? .20 : .48)).clamp(16.0, 60.0).toDouble(), color: _gold),
+                if (large && title.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 18, height: 1.3, fontWeight: FontWeight.bold)),
+                ],
+              ]),
+            )),
           ),
         );
       }),
     );
   }
+}
+
+class _CoverPainter extends CustomPainter {
+  const _CoverPainter(this.variant);
+  final int variant;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = math.min(size.width, size.height);
+    final paint = Paint()
+      ..color = const Color(0x55DBC58F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(.65, side / 180);
+    final center = Offset(size.width / 2, size.height / 2);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    if (variant.isEven) {
+      for (var i = 0; i < 4; i++) {
+        final radius = side * (.32 + i * .10);
+        canvas.drawCircle(Offset.zero, radius, paint);
+      }
+      for (var i = 0; i < 8; i++) {
+        canvas.save();
+        canvas.rotate(i * math.pi / 4);
+        final path = Path()
+          ..moveTo(0, -side * .34)
+          ..quadraticBezierTo(side * .12, -side * .43, 0, -side * .55)
+          ..quadraticBezierTo(-side * .12, -side * .43, 0, -side * .34);
+        canvas.drawPath(path, paint);
+        canvas.restore();
+      }
+    } else {
+      for (var i = 0; i < 3; i++) {
+        final edge = side * (.74 + i * .16);
+        canvas.save();
+        canvas.rotate(math.pi / 4);
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: edge, height: edge), Radius.circular(side * .08)), paint);
+        canvas.restore();
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoverPainter oldDelegate) => variant != oldDelegate.variant;
 }
 
 class _BotanicalPainter extends CustomPainter {
@@ -90,8 +164,8 @@ class GhirasHero extends StatelessWidget {
               SizedBox(width: 8),
               Flexible(child: Text('غراس القلوب', style: TextStyle(color: _gold, fontWeight: FontWeight.w600, fontSize: 12))),
             ]),
-            const SizedBox(height: 10),
-            const Text('للقلب نصيب من يومك', style: TextStyle(color: Colors.white, fontSize: 23, height: 1.3, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const Text('للقلب نصيب من يومك', style: TextStyle(color: Colors.white, fontSize: 26, height: 1.25, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             const Text('كلمات تذكّرك بالله، وتعيد إلى يومك سكينته.', style: TextStyle(color: Color(0xFFE1E8DE), fontSize: 13, height: 1.5)),
             const SizedBox(height: 12),

@@ -24,3 +24,8 @@ windows/flutter/ephemeral/
 *.flac
 *.ogg
 *.opus
+
+# Optional verified font assets, generated locally by Setup-Fonts.cmd
+/assets/fonts/*.ttf
+/assets/fonts/OFL.txt
+/assets/fonts/*.download

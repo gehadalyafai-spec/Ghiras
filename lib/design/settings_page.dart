@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_preferences.dart';
 import 'ghiras_theme.dart';
+import 'ghiras_fonts.dart';
 
 class GhirasSettingsPage extends StatefulWidget {
   const GhirasSettingsPage({super.key, required this.preferences, required this.onChanged,
@@ -50,6 +51,11 @@ class _GhirasSettingsPageState extends State<GhirasSettingsPage> {
         value: _value.reduceMotion,
         onChanged: (enabled) => _change(_value.copyWith(reduceMotion: enabled)),
       )),
+      Card(child: ListTile(
+        leading: const Icon(Icons.text_fields),
+        title: const Text('الخط العربي'),
+        subtitle: Text(GhirasFonts.available ? 'تجوال — مضمّن ويعمل دون إنترنت' : 'خط النظام — لم تُجهّز ملفات تجوال بعد'),
+      )),
       const SizedBox(height: 22),
       Text('الاستماع والاتصال', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
@@ -66,6 +72,7 @@ class _GhirasSettingsPageState extends State<GhirasSettingsPage> {
       const SizedBox(height: 22),
       Text('عن غراس', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
+      Card(child: ListTile(leading: const Icon(Icons.description_outlined), title: const Text('تراخيص المصادر المفتوحة'), onTap: () => showLicensePage(context: context, applicationName: 'غِراس'))),
       const Card(child: Padding(padding: EdgeInsets.all(18), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('غِراس', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),

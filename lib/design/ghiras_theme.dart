@@ -2,6 +2,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' as cupertino;
 import '../data/app_preferences.dart';
+import 'ghiras_fonts.dart';
 
 class GhirasTheme {
   static const forest = Color(0xFF173D32);
@@ -27,6 +28,7 @@ class GhirasTheme {
     final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF34765C), brightness: brightness, surface: background);
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: GhirasFonts.available ? GhirasFonts.family : null,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
@@ -55,7 +57,7 @@ class GhirasTheme {
           fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface)),
       ),
     );
-    // Arabic uses the system's available Arabic glyphs; no bundled/network font.
+    // Use the verified local font if prepared; otherwise retain system typography.
     return base.copyWith(textTheme: base.textTheme.apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface));
   }
 }

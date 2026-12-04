@@ -1,0 +1,1 @@
+Optional bundled Tajawal font assets. Run Setup-Fonts.cmd before building. Source: Google Fonts ofl/tajawal, commit 8f363c2f457968a5b82a0b9f79ef333b6dcc9a23. Original fonts copyright Boutros International, SIL OFL 1.1. The setup script verifies Git blob hashes and downloads the original license. Without assets, the app uses system fonts.

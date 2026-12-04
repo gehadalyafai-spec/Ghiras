@@ -137,7 +137,7 @@ class _DirectoryDetails extends StatelessWidget {
         return Card(child: ListTile(
           leading: isSeries && episode.seriesNumber > 0
             ? CircleAvatar(child: Text('${episode.seriesNumber}'))
-            : SizedBox(width: 44, height: 44, child: GhirasArtwork(seed: episode.id)),
+            : SizedBox(width: 44, height: 44, child: GhirasArtwork(seed: episode.id, category: episode.category)),
           title: Text(episode.title),
           subtitle: Text([
             if (!isSeries && episode.series.isNotEmpty) episode.series,

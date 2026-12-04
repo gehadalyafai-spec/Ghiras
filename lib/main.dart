@@ -4,6 +4,7 @@ import 'data/library_directory.dart';
 import 'design/library_directory_page.dart';
 import 'data/app_preferences.dart';
 import 'design/ghiras_theme.dart';
+import 'design/ghiras_fonts.dart';
 import 'design/settings_page.dart';
 import 'data/arabic_search.dart';
 import 'data/listening_queue.dart';
@@ -39,6 +40,7 @@ Future<void> main() async {
     );
     _backgroundActive = true;
   }
+  await GhirasFonts.load();
   runApp(const GhirasApp());
 }
 
@@ -744,7 +746,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                           ]))
                       : ConstrainedBox(key: const ValueKey('artwork'),
                           constraints: BoxConstraints(maxWidth: (height * .32).clamp(140.0, 280.0).toDouble()),
-                          child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id))),
+                          child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id, category: episode.category, title: episode.series))),
                 ),
                 const SizedBox(height: 16),
                 _PlayerPanel(key: ValueKey(episode.id), player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
@@ -1234,7 +1236,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     elevation: 0,
     child: ListTile(
-      leading: SizedBox(width: 48, height: 48, child: GhirasArtwork(seed: episode.id)),
+      leading: SizedBox(width: 48, height: 48, child: GhirasArtwork(seed: episode.id, category: episode.category)),
       title: Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text([
         if (episode.speaker.isNotEmpty) episode.speaker,
@@ -1290,7 +1292,7 @@ class _MiniPlayer extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: Row(children: [
-              SizedBox(width: 40, height: 40, child: GhirasArtwork(seed: episode.id)),
+              SizedBox(width: 40, height: 40, child: GhirasArtwork(seed: episode.id, category: episode.category)),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
