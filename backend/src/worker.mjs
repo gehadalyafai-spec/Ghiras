@@ -149,12 +149,15 @@ async function admin(request,env,path) {
   const match=/^\/admin\/api\/(publish|withdraw)\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
   if(match&&request.method==='POST'){
     const [,action,id]=match;
+    let revision;
+    try { const data=await body(request); revision=str(data.revision,80); } catch { return error('revision required',400); }
     if(action==='withdraw'){
-      const r=await env.DB.prepare("UPDATE episodes SET status='withdrawn',revision=? WHERE id=? AND status='published'").bind(crypto.randomUUID(),id).run();
+      const r=await env.DB.prepare("UPDATE episodes SET status='withdrawn',revision=? WHERE id=? AND status='published' AND revision=?").bind(crypto.randomUUID(),id,revision).run();
       return r.meta.changes?json({ok:true}):error('not found',404);
     }
     const row=await env.DB.prepare("SELECT * FROM episodes WHERE id=? AND status='draft'").bind(id).first();
     if(!row)return error('draft not found',404);
+    if(row.revision!==revision)return error('draft changed; reload',409);
     if(row.rights_status!=='approved'||!row.rights_reference?.trim()||row.music_free!==1||row.ads_free!==1||row.reviewed!==1||!row.audio_key||!row.duration_seconds)return error('review and rights required',409);
     const object=await env.AUDIO.head(row.audio_key);
     if(!object||object.size===0)return error('audio missing',409);
