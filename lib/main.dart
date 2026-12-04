@@ -688,7 +688,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         actionLabel: _lastEpisode == null ? 'أضف صوتية' : 'أكمل استماعك',
         onImport: _busy || !_storeReady ? null : () {
           final last = _lastEpisode;
-          if (last == null) { unawaited(_import()); } else { unawaited(_open(last)); }
+          if (last == null) {
+            unawaited(_import());
+          } else if (_current?.id == last.id && _player != null && _audioError == null) {
+            unawaited(_play(_player!));
+            _showPlayer();
+          } else {
+            unawaited(_open(last));
+          }
         },
       ),
       if (_lastEpisode case final episode?) ...[
