@@ -5,68 +5,102 @@ const _forest = Color(0xFF173D32);
 const _gold = Color(0xFFDBC58F);
 const _muted = Color(0xFF647468);
 
-/// Original vector identity. No network images or external fonts.
+/// Scale-aware original botanical identity, rendered entirely offline.
 class GhirasArtwork extends StatelessWidget {
-  const GhirasArtwork({super.key});
+  const GhirasArtwork({super.key, this.seed = ''});
+  final String seed;
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(18),
-    child: const ColoredBox(
-      color: Color(0xFF285348),
-      child: CustomPaint(painter: _BotanicalPainter(), child: Center(child: Icon(Icons.spa_outlined, size: 26, color: _gold))),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final palette = [
+      const Color(0xFF285348), const Color(0xFF344F48),
+      const Color(0xFF415449), const Color(0xFF344D59),
+    ];
+    final variant = seed.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % palette.length;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: LayoutBuilder(builder: (context, bounds) {
+        final side = math.min(bounds.maxWidth, bounds.maxHeight);
+        return DecoratedBox(
+          decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topRight, end: Alignment.bottomLeft,
+            colors: [palette[variant], _forest],
+          )),
+          child: CustomPaint(
+            painter: _BotanicalPainter(variant: variant),
+            child: Center(child: Icon(Icons.spa_outlined,
+              size: (side * .23).clamp(22.0, 86.0).toDouble(), color: _gold)),
+          ),
+        );
+      }),
+    );
+  }
 }
 
 class _BotanicalPainter extends CustomPainter {
-  const _BotanicalPainter();
+  const _BotanicalPainter({this.variant = 0});
+  final int variant;
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0x337FC6A2)..style = PaintingStyle.stroke..strokeWidth = 1.1;
-    final center = Offset(size.width * .7, size.height * .64);
-    for (var i = 1; i <= 7; i++) {
-      canvas.drawCircle(center, math.min(size.width, size.height) * i / 8, paint);
+    final scale = math.min(size.width, size.height);
+    final paint = Paint()
+      ..color = const Color(0x448DCAA7)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(.8, scale / 200);
+    final center = Offset(size.width * .76, size.height * .74);
+    for (var i = 1; i <= 5; i++) {
+      canvas.drawCircle(center, scale * i / 7, paint);
     }
-    final stem = Path()..moveTo(size.width * .77, size.height)..quadraticBezierTo(size.width * .58, size.height * .48, size.width * .88, size.height * .04);
+    canvas.save();
+    canvas.translate(size.width * .22, size.height * .92);
+    canvas.rotate(-.15 + variant * .10);
+    final stem = Path()..moveTo(0, 0)..quadraticBezierTo(scale * .22, -scale * .38, scale * .12, -scale * .83);
     canvas.drawPath(stem, paint);
     for (var i = 0; i < 4; i++) {
-      final y = size.height * (.24 + .14 * i);
-      final x = size.width * (.81 - .025 * i);
-      final leaf = Path()..moveTo(x,y)..quadraticBezierTo(x - size.width*.24,y - size.height*.18,x - size.width*.26,y - size.height*.03)..quadraticBezierTo(x - size.width*.15,y + size.height*.05,x,y);
+      final y = -scale * (.17 + .15 * i);
+      final x = scale * (.09 + .015 * i);
+      final sign = i.isEven ? 1.0 : -1.0;
+      final leaf = Path()
+        ..moveTo(x, y)
+        ..quadraticBezierTo(x + sign * scale * .26, y - scale * .13, x + sign * scale * .28, y - scale * .22)
+        ..quadraticBezierTo(x + sign * scale * .04, y - scale * .22, x, y);
       canvas.drawPath(leaf, paint);
     }
+    canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _BotanicalPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BotanicalPainter oldDelegate) => variant != oldDelegate.variant;
 }
 
 class GhirasHero extends StatelessWidget {
-  const GhirasHero({super.key, required this.onImport});
+  const GhirasHero({super.key, required this.onImport, this.actionLabel = 'أضف صوتية'});
   final VoidCallback? onImport;
+  final String actionLabel;
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(30),
+    borderRadius: BorderRadius.circular(26),
     child: Material(
       color: _forest,
       child: Stack(children: [
         const Positioned.fill(child: CustomPaint(painter: _BotanicalPainter())),
         Padding(
-          padding: const EdgeInsets.all(26),
+          padding: const EdgeInsets.all(18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [Icon(Icons.spa_outlined, color: _gold, size: 23), SizedBox(width: 8), Text('غراس القلوب', style: TextStyle(color: _gold, fontWeight: FontWeight.w600))]),
-            const SizedBox(height: 25),
-            const Text('للقلب نصيب من يومك', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.45, fontWeight: FontWeight.w800)),
+            const Row(children: [
+              Icon(Icons.spa_outlined, color: _gold, size: 20),
+              SizedBox(width: 8),
+              Flexible(child: Text('غراس القلوب', style: TextStyle(color: _gold, fontWeight: FontWeight.w600, fontSize: 12))),
+            ]),
+            const SizedBox(height: 10),
+            const Text('للقلب نصيب من يومك', style: TextStyle(color: Colors.white, fontSize: 23, height: 1.3, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            const Text('كلمات تذكّرك بالله، وتعيد إلى يومك سكينته.', style: TextStyle(color: Color(0xFFE1E8DE), fontSize: 13, height: 1.5)),
             const SizedBox(height: 12),
-            const Text('كلمات تذكّرك بالله، وتعيد إلى يومك سكينته.', style: TextStyle(color: Color(0xFFE1E8DE), fontSize: 16, height: 1.8)),
-            const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: onImport,
-              icon: const Icon(Icons.headphones),
-              style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: _forest, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
-              label: const Text('جرّب الاستماع', style: TextStyle(fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.headphones, size: 18),
+              style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: _forest),
+              label: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
-            const SizedBox(height: 20),
-            const Text('بلا إعلانات  •  بلا موسيقى  •  بلا مقابل', style: TextStyle(color: _gold, fontSize: 12)),
           ]),
         ),
       ]),
@@ -82,7 +116,7 @@ class GhirasSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: _forest)),
+      Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _forest)),
       const SizedBox(height: 4),
       Text(subtitle, style: const TextStyle(color: _muted, fontSize: 13)),
     ])),
@@ -91,48 +125,64 @@ class GhirasSection extends StatelessWidget {
 }
 
 class GhirasCategories extends StatelessWidget {
-  const GhirasCategories({super.key});
-  static const entries = <(String, IconData, Color)>[
-    ('رقائق القلوب', Icons.favorite_border, Color(0xFFE6EAE0)),
-    ('التوبة والإنابة', Icons.refresh, Color(0xFFF0E5D1)),
-    ('تزكية النفس', Icons.spa_outlined, Color(0xFFE6EAE0)),
-    ('أسماء الله الحسنى', Icons.auto_awesome_outlined, Color(0xFFE9E5EE)),
-    ('اليوم الآخر', Icons.wb_twilight, Color(0xFFF0E5D1)),
-    ('السيرة والقدوات', Icons.menu_book_outlined, Color(0xFFE3EBED)),
-    ('الصبر والابتلاء', Icons.volunteer_activism_outlined, Color(0xFFE9E5EE)),
-    ('مجالس العلم', Icons.school_outlined, Color(0xFFE3EBED)),
+  const GhirasCategories({super.key, this.compact = false});
+  final bool compact;
+  static const entries = <(String, IconData, Color, String)>[
+    ('رقائق القلوب', Icons.favorite_border, Color(0xFFE1E9DC), 'حياة القلب'),
+    ('التوبة والإنابة', Icons.refresh, Color(0xFFF0E5D1), 'العودة إلى الله'),
+    ('تزكية النفس', Icons.spa_outlined, Color(0xFFE1E9DC), 'رحلة الإصلاح'),
+    ('أسماء الله الحسنى', Icons.auto_awesome_outlined, Color(0xFFE9E5EE), 'معرفة الله'),
+    ('اليوم الآخر', Icons.wb_twilight, Color(0xFFF0E5D1), 'زاد للآخرة'),
+    ('السيرة والقدوات', Icons.menu_book_outlined, Color(0xFFE3EBED), 'سير ومواقف'),
+    ('الصبر والابتلاء', Icons.volunteer_activism_outlined, Color(0xFFE9E5EE), 'الثبات واليقين'),
+    ('مجالس العلم', Icons.school_outlined, Color(0xFFE3EBED), 'زاد المعرفة'),
   ];
+
+  void _open(BuildContext context, String title, IconData icon, String subtitle) {
+    showModalBottomSheet<void>(
+      context: context, useSafeArea: true, showDragHandle: true,
+      builder: (context) => SafeArea(top: false, child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: _forest, size: 36),
+          const SizedBox(height: 10),
+          Text(title, style: const TextStyle(fontSize: 23, color: _forest, fontWeight: FontWeight.bold)),
+          Text(subtitle, style: const TextStyle(color: _muted)),
+          const SizedBox(height: 12),
+          const Text('هذا القسم قيد الإعداد. ستظهر الحلقات هنا بعد اعتماد المحتوى وحقوق نشره.'),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
+        ]),
+      )),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, bounds) {
-    final cols = bounds.maxWidth >= 780 ? 4 : bounds.maxWidth >= 280 ? 2 : 1;
-    final width = (bounds.maxWidth - (cols - 1) * 10) / cols;
-    return Wrap(spacing: 10, runSpacing: 10, children: [
-      for (final (title, icon, color) in entries)
+    final cols = bounds.maxWidth >= 780 ? 4 : bounds.maxWidth >= 260 ? 2 : 1;
+    final width = (bounds.maxWidth - (cols - 1) * 8) / cols;
+    final items = compact ? entries.take(4) : entries;
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final (title, icon, color, subtitle) in items)
         SizedBox(width: width, child: Material(
-          color: color, borderRadius: BorderRadius.circular(21),
+          color: color, borderRadius: BorderRadius.circular(18),
           child: InkWell(
-            borderRadius: BorderRadius.circular(21),
-            onTap: () => showModalBottomSheet<void>(
-              context: context, useSafeArea: true,
-              builder: (context) => SafeArea(child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(icon, color: _forest, size: 36),
-                  const SizedBox(height: 15),
-                  Text(title, style: const TextStyle(fontSize: 25, color: _forest, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 12),
-                  const Text('هذا القسم قيد الإعداد. ستظهر الحلقات هنا بعد اعتماد المحتوى وحقوق نشره.'),
-                  const SizedBox(height: 16),
-                  OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
-                ]),
-              )),
-            ),
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => _open(context, title, icon, subtitle),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(icon, size: 26, color: _forest),
-                const SizedBox(height: 14),
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: _forest)),
+                Row(children: [
+                  Icon(icon, size: 23, color: _forest),
+                  const Spacer(),
+                  const Icon(Icons.chevron_left, size: 17, color: _muted),
+                ]),
+                const SizedBox(height: 10),
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: _forest)),
+                if (!compact) ...[
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: const TextStyle(fontSize: 11, color: _muted)),
+                ],
               ]),
             ),
           ),
@@ -177,7 +227,7 @@ class GhirasNavigation extends StatelessWidget {
           backgroundColor: const Color(0xFFECEEE5),
           indicatorColor: const Color(0xFFD5E2D4),
           elevation: 0,
-          height: 70,
+          height: 60,
           animationDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 260),
           selectedIndex: index,
           onDestinationSelected: onSelected,

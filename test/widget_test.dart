@@ -34,6 +34,7 @@ void main() {
     await tester.tap(find.widgetWithText(NavigationDestination, 'استكشف'));
     await tester.pumpAndSettle();
     expect(find.text('استكشف غِراس'), findsOneWidget);
+    expect(find.text('حياة القلب'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -477,42 +477,78 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final player = _player;
     final episode = _current;
     if (player == null || episode == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: _pine,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      builder: (context) => SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: _desktopLayout(context) ? 0 : MediaQuery.sizeOf(context).height * .78),
-          child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(4))),
-            Row(children: [
-              const Expanded(child: Text('مجلس الاستماع', style: TextStyle(color: Colors.white70, fontSize: 15))),
-              IconButton(tooltip: 'إغلاق المشغل', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white)),
-            ]),
-            const SizedBox(height: 12),
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 280), child: const AspectRatio(aspectRatio: 1, child: GhirasArtwork())),
-            const SizedBox(height: 24),
-            _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player)),
-            const SizedBox(height: 12),
-            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
-              OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _addNote, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('احفظ فائدة')),
-              OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: () {
-                Navigator.pop(context);
-                unawaited(_showNotes(episodeId: episode.id));
-              }, icon: const Icon(Icons.menu_book_outlined), label: const Text('فوائد الحلقة')),
-            ]),
-          ]),
-        ),
-        ),
-      ),
-    );
+    var focusMode = false;
+    unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (pageContext) => StatefulBuilder(builder: (context, updatePage) {
+        final background = focusMode ? const Color(0xFF0C241F) : _pine;
+        final height = MediaQuery.sizeOf(context).height;
+        return Scaffold(
+          backgroundColor: background,
+          appBar: AppBar(
+            backgroundColor: background,
+            foregroundColor: Colors.white,
+            leading: IconButton(
+              tooltip: 'تصغير المشغل',
+              onPressed: () => Navigator.pop(pageContext),
+              icon: const Icon(Icons.keyboard_arrow_down),
+            ),
+            title: Text(focusMode ? 'خلوة' : 'مجلس الاستماع', style: const TextStyle(fontSize: 17)),
+            actions: [
+              IconButton(
+                tooltip: focusMode ? 'إنهاء الخلوة' : 'وضع الخلوة',
+                onPressed: () => updatePage(() => focusMode = !focusMode),
+                icon: Icon(focusMode ? Icons.visibility_outlined : Icons.nights_stay_outlined, color: _gold),
+              ),
+              IconButton(
+                tooltip: 'المفضلة',
+                onPressed: () {
+                  setState(() { if (!_favorites.add(episode.id)) _favorites.remove(episode.id); });
+                  updatePage(() {});
+                  unawaited(_saveLibrary());
+                },
+                icon: Icon(_favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border, color: _gold),
+              ),
+            ],
+          ),
+          body: SafeArea(top: false, child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+                  child: focusMode
+                      ? const Padding(key: ValueKey('focus'), padding: EdgeInsets.symmetric(vertical: 38),
+                          child: Column(children: [
+                            Icon(Icons.spa_outlined, color: _gold, size: 56),
+                            SizedBox(height: 18),
+                            Text('وقت للسكينة', style: TextStyle(color: _gold, fontSize: 22, fontWeight: FontWeight.w600)),
+                            SizedBox(height: 6),
+                            Text('استمع بهدوء دون مشتتات', style: TextStyle(color: Colors.white70)),
+                          ]))
+                      : ConstrainedBox(key: const ValueKey('artwork'),
+                          constraints: BoxConstraints(maxWidth: (height * .32).clamp(140.0, 280.0).toDouble()),
+                          child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id))),
+                ),
+                const SizedBox(height: 16),
+                _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
+                const SizedBox(height: 14),
+                if (!focusMode)
+                  Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+                    OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _addNote, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('احفظ فائدة')),
+                    OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: () {
+                      Navigator.pop(pageContext);
+                      unawaited(_showNotes(episodeId: episode.id));
+                    }, icon: const Icon(Icons.menu_book_outlined), label: const Text('فوائد الحلقة')),
+                  ]),
+                OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
+              ]),
+            ),
+          ))),
+        );
+      }),
+    )));
   }
 
   @override
@@ -642,13 +678,19 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
 
   Widget _home() => ListView(
     key: const PageStorageKey('home-scroll'),
-    padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
     children: [
       const Text('مساحة للروح', style: TextStyle(fontSize: 13, color: Color(0xFF657469), fontWeight: FontWeight.w600)),
       const SizedBox(height: 8),
-      const Text('السلام عليكم', style: TextStyle(fontSize: 30, color: _pine, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 16),
-      GhirasHero(onImport: _busy || !_storeReady ? null : _import),
+      const Text('السلام عليكم', style: TextStyle(fontSize: 23, color: _pine, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      GhirasHero(
+        actionLabel: _lastEpisode == null ? 'أضف صوتية' : 'أكمل استماعك',
+        onImport: _busy || !_storeReady ? null : () {
+          final last = _lastEpisode;
+          if (last == null) { unawaited(_import()); } else { unawaited(_open(last)); }
+        },
+      ),
       if (_lastEpisode case final episode?) ...[
         const SizedBox(height: 22),
         const GhirasSection(title: 'أكمل استماعك', subtitle: 'عُد إلى حيث توقفت'),
@@ -658,8 +700,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       const SizedBox(height: 30),
       GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: () => _selectTab(3)),
       const SizedBox(height: 12),
-      const GhirasCategories(),
-      const SizedBox(height: 28),
+      const GhirasCategories(compact: true),
+      const SizedBox(height: 22),
       GhirasSection(title: 'مكتبتي المحلية', subtitle: 'ملفاتك الصوتية على هذا الجهاز', action: 'عرض الكل', onAction: () => _selectTab(1)),
       const SizedBox(height: 12),
       if (_library.isEmpty)
@@ -746,7 +788,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     elevation: 0,
     child: ListTile(
-      leading: const SizedBox(width: 50, height: 50, child: GhirasArtwork()),
+      leading: SizedBox(width: 48, height: 48, child: GhirasArtwork(seed: episode.id)),
       title: Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text((_positions[episode.id] ?? 0) > 0 ? 'استكمال من ${_PlayerPanel._time(Duration(milliseconds: _positions[episode.id]!))}' : 'ملف محلي'),
       onTap: _busy ? null : () => _open(episode),
@@ -778,9 +820,9 @@ class _MiniPlayer extends StatelessWidget {
         InkWell(
           onTap: onExpand,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: Row(children: [
-              const SizedBox(width: 44, height: 44, child: GhirasArtwork()),
+              SizedBox(width: 40, height: 40, child: GhirasArtwork(seed: episode.id)),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -816,7 +858,9 @@ class _MiniPlayer extends StatelessWidget {
 }
 
 class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel({required this.player, required this.episode, required this.onPlay});
+  const _PlayerPanel({required this.player, required this.episode, required this.onPlay, required this.background, required this.focusMode});
+  final Color background;
+  final bool focusMode;
   final AudioPlayer player;
   final LocalEpisode episode;
   final Future<void> Function() onPlay;
@@ -838,12 +882,16 @@ class _PlayerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: _pine,
+      color: background,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          Text(episode.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          const Text('صوتية محلية', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 12),
           ListeningSeekBar(player: player, formatTime: _time),
+          const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(tooltip: 'رجوع 10 ثوانٍ', color: Colors.white, onPressed: () => _seekRelative(-10), icon: const Icon(Icons.replay_10)),
             StreamBuilder<PlayerState>(
@@ -854,14 +902,14 @@ class _PlayerPanel extends StatelessWidget {
                 final playing = state?.playing == true && state?.processingState != ProcessingState.completed;
                 return IconButton.filled(
                   tooltip: playing ? 'إيقاف مؤقت' : 'تشغيل',
-                  style: IconButton.styleFrom(backgroundColor: _gold, foregroundColor: _pine),
+                  style: IconButton.styleFrom(backgroundColor: _gold, foregroundColor: _pine, minimumSize: const Size(66, 66), iconSize: 34),
                   onPressed: playing ? () => player.pause() : onPlay,
                   icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                 );
               },
             ),
             IconButton(tooltip: 'تقديم 30 ثانية', color: Colors.white, onPressed: () => _seekRelative(30), icon: const Icon(Icons.forward_30)),
-            StreamBuilder<double>(
+            if (!focusMode) StreamBuilder<double>(
               stream: player.speedStream,
               initialData: player.speed,
               builder: (context, speed) => PopupMenuButton<double>(
