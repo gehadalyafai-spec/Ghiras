@@ -1,0 +1,20 @@
+name: ghiras
+description: A free Arabic reminder audio library without ads or music.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  just_audio: ^0.10.5
+  just_audio_windows: ^0.2.4
+  file_picker: ^8.3.7
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
