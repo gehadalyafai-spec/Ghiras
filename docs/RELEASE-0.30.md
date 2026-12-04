@@ -1,1 +1,3 @@
 Optional reviewed per-episode JPEG cover, bounded dimensions and size, editor crop/preview, same-origin public cover route gated by publication, mobile public list and featured shelf artwork fallback, temporary sequential playback of currently loaded series lessons with downloaded copy preferred. 0004 additive migration. No permanent remote listening queue or downloaded cover cache. Large/resumable uploads, FTS and actual cloud deployment pending. JavaScript checks before merge; Flutter/device tests required.
+
+Read-only cover storage audit, and catalog smoke check for loopback/HTTPS health, featured/directory/facets, anonymous admin rejection and first published episode HEAD/range/download checks. Neither command provisions resources or changes data.

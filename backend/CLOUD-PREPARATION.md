@@ -9,3 +9,6 @@ References: https://developers.cloudflare.com/workers/wrangler/configuration/ ; 
 
 ## Static staging checks (0.27)
 From backend run `npm run cloud:check` after creating the ignored wrangler.cloud.jsonc from the example. Use strict JSON (no comments). This script does not contact Cloudflare, deploy, provision, or verify actual access policies. It rejects public routes, preview URLs and local resource identifiers. This is not proof of production readiness.
+
+## Read-only smoke check (0.30)
+`npm run catalog:smoke -- https://YOUR-STAGING-HOST` checks health, public data, anonymous admin rejection, audio HEAD and a one-byte range, download policy and optional cover on the first published episode. It never sends admin credentials or changes data. An Access login redirect is reported as a failure for manual review; this check is not a security audit. Use `npm run catalog:smoke` for local Wrangler on 127.0.0.1:8787. Checks require all local migrations, including 0004.

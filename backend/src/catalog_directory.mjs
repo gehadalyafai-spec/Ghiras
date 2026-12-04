@@ -20,14 +20,16 @@ export function directoryFilter(kind,id,series){
   throw new RangeError('invalid group');
 }
 // Audit only: one bounded R2 page, no object deletion or authorization changes.
-export async function inspectStorage(db,bucket,cursor){
-  const page=await bucket.list({prefix:'audio/',limit:50,...(cursor?{cursor}:{})});
+export async function inspectStorage(db,bucket,cursor,kind='audio'){
+  if(!['audio','covers'].includes(kind))throw new RangeError('invalid storage kind');
+  const column=kind==='covers'?'cover_key':'audio_key';
+  const page=await bucket.list({prefix:kind+'/',limit:50,...(cursor?{cursor}:{})});
   const objects=page.objects||[];
   let used=new Set();
   if(objects.length){
     const placeholders=objects.map(()=>'?').join(',');
-    const {results}=await db.prepare('SELECT DISTINCT audio_key FROM episodes WHERE audio_key IN ('+placeholders+')').bind(...objects.map(o=>o.key)).all();
-    used=new Set(results.map(row=>row.audio_key));
+    const {results}=await db.prepare('SELECT DISTINCT '+column+' FROM episodes WHERE '+column+' IN ('+placeholders+')').bind(...objects.map(o=>o.key)).all();
+    used=new Set(results.map(row=>row[column]));
   }
   const items=objects.map(o=>({key:o.key,bytes:o.size,referenced:used.has(o.key),uploaded:o.uploaded instanceof Date?o.uploaded.toISOString():null}));
   return {items,bytes:items.reduce((sum,o)=>sum+o.bytes,0),unreferenced:items.filter(o=>!o.referenced).length,next_cursor:page.truncated?page.cursor:null};

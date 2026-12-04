@@ -101,9 +101,9 @@ async function admin(request,env,path) {
     return result.meta.changes===1?json({ok:true},201):error('category already exists',409);
   }
   if(path==='/admin/api/storage'&&request.method==='GET'){
-    const cursor=new URL(request.url).searchParams.get('cursor')||'';
-    if(cursor.length>2048)return error('invalid cursor',400);
-    return json(await inspectStorage(env.DB,env.AUDIO,cursor));
+    const params=new URL(request.url).searchParams,cursor=params.get('cursor')||'',kind=params.get('kind')||'audio';
+    if(cursor.length>2048||!['audio','covers'].includes(kind))return error('invalid cursor',400);
+    return json(await inspectStorage(env.DB,env.AUDIO,cursor,kind));
   }
   if(path==='/admin/api/overview'&&request.method==='GET'){
     const counts=await env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(status='draft'),0) AS drafts,COALESCE(SUM(status='published'),0) AS published,COALESCE(SUM(status='withdrawn'),0) AS withdrawn,COALESCE(SUM(duration_seconds),0) AS seconds,COALESCE(SUM(CASE WHEN status='published' THEN duration_seconds ELSE 0 END),0) AS published_seconds,COALESCE(SUM(status='draft' AND (rights_status<>'approved' OR reviewed<>1 OR music_free<>1 OR ads_free<>1 OR COALESCE(trim(rights_reference),'')='')),0) AS pending FROM episodes").first();

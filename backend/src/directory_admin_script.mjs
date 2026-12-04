@@ -1,6 +1,6 @@
 export const directoryAdminScript = String.raw`
 const directoryTitles={speakers:'المتحدثون',series:'السلاسل العلمية والإيمانية',categories:'التصنيفات'};
-let directoryKind='speakers',directoryPage=1,directoryNext=null,groupFilter=null,storageCursor=null,storageStarted=false;
+let directoryKind='speakers',directoryPage=1,directoryNext=null,groupFilter=null,storageCursor=null,storageStarted=false,storageKind='audio';
 function durationLabel(value){const n=Math.max(0,Number(value)||0);return Math.floor(n/3600)+' س '+Math.floor(n%3600/60)+' د';}
 function bytesLabel(value){return (Number(value)/1048576).toLocaleString('ar',{maximumFractionDigits:2})+' MiB';}
 function renderGroupFilter(){const box=byId('groupFilter');box.hidden=!groupFilter;byId('groupLabel').textContent=groupFilter?'عرض: '+groupFilter.label:'';}
@@ -41,10 +41,11 @@ byId('categoryCreate').onsubmit=e=>{
   });
 };
 async function loadStorage(cursor=''){
+  storageKind=byId('storageKind').value;
   const root=byId('storageRows');root.textContent='جارٍ فحص صفحة من التخزين...';
   storageCursor=null;storageStarted=false;
   try{
-    const data=await api('storage?'+new URLSearchParams({cursor}));
+    const data=await api('storage?'+new URLSearchParams({cursor,kind:storageKind}));
     root.replaceChildren();
     byId('storageSummary').textContent=data.items.length+' ملفًا في هذه الصفحة · '+bytesLabel(data.bytes)+' · '+data.unreferenced+' غير مرتبطة حاليًا';
     for(const row of data.items){
@@ -57,10 +58,11 @@ async function loadStorage(cursor=''){
     storageCursor=data.next_cursor;storageStarted=true;
   }catch(e){root.textContent=e.message;byId('storageSummary').textContent='';throw e;}
 }
+byId('storageKind').onchange=()=>{storageStarted=false;storageCursor=null;byId('storageRows').replaceChildren();byId('storageSummary').textContent='';updateDirectoryControls();};
 byId('storageScan').onclick=()=>perform(()=>loadStorage());
 byId('storageNext').onclick=()=>{if(!busy&&storageCursor)perform(()=>loadStorage(storageCursor));};
 function updateDirectoryControls(){
-  for(const id of ['directoryRefresh','clearGroup','categoryName','categoryAdd','storageScan'])byId(id).disabled=busy;
+  for(const id of ['directoryRefresh','clearGroup','categoryName','categoryAdd','storageScan','storageKind'])byId(id).disabled=busy;
   byId('directoryPrev').disabled=busy||directoryPage<=1;
   byId('directoryNext').disabled=busy||!directoryNext;
   byId('storageNext').disabled=busy||!storageStarted||!storageCursor;

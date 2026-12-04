@@ -40,3 +40,11 @@ test('public facets only include eligible published content and cap values',asyn
   assert.equal(data.categories.length,200);
   assert.equal(data.categories_truncated,true);
 });
+
+test('cover audit checks cover references separately from audio',async()=>{
+  const bucket={list:async options=>{assert.equal(options.prefix,'covers/');return {objects:[{key:'covers/a.jpg',size:10}],truncated:false};}};
+  const db={prepare(sql){assert.match(sql,/SELECT DISTINCT cover_key/);return{bind(){return{all:async()=>({results:[{cover_key:'covers/a.jpg'}]})}}}}};
+  const result=await inspectStorage(db,bucket,'','covers');
+  assert.equal(result.unreferenced,0);
+  assert.equal(result.bytes,10);
+});
