@@ -24,6 +24,7 @@ class LibrarySnapshot {
 abstract class LibraryStore {
   Future<LibrarySnapshot> load();
   Future<LocalEpisode> importFile(String title, String source, String extension);
+  Future<LocalEpisode> importStream(String title, Stream<List<int>> source, String extension);
   Future<void> save(LibrarySnapshot snapshot);
 }
 
@@ -72,14 +73,24 @@ class DiskLibraryStore implements LibraryStore {
   }
 
   @override
-  Future<LocalEpisode> importFile(String title, String source, String extension) async {
+  Future<LocalEpisode> importFile(String title, String source, String extension) =>
+      importStream(title, File(source).openRead(), extension);
+
+  @override
+  Future<LocalEpisode> importStream(String title, Stream<List<int>> source, String extension) async {
     final dir = await _directory();
     final id = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}.${extension.toLowerCase()}';
     if (!_validId.hasMatch(id)) throw const FormatException('Unsupported audio format');
     final target = File(_join(dir, id));
     final temporary = File('${target.path}.part');
     try {
-      await File(source).copy(temporary.path);
+      final sink = temporary.openWrite();
+      try {
+        await sink.addStream(source);
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
       if (await temporary.length() == 0) throw const FormatException('Empty audio file');
       await temporary.rename(target.path);
       return LocalEpisode(title, target.path, id);

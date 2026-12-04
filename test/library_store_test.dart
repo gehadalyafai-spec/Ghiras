@@ -19,6 +19,9 @@ void main() {
       expect(restored.favorites, {e.id});
       expect(restored.positions[e.id], 12345);
       expect(restored.recent, [e.id]);
+      final streamed = await store.importStream('ملف متدفق', Stream<List<int>>.fromIterable([[5, 6], [7, 8]]), 'm4a');
+      expect(await File(streamed.path).readAsBytes(), [5, 6, 7, 8]);
+      await expectLater(store.importStream('فارغ', const Stream<List<int>>.empty(), 'mp3'), throwsFormatException);
       await store.save(LibrarySnapshot(episodes: [e]));
       expect((await store.load()).favorites, isEmpty);
     } finally {

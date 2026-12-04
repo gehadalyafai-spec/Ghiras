@@ -42,8 +42,10 @@ flutter devices
 استبدل DEVICE_ID بالمعرّف الفعلي من flutter devices. لا يشغّل السكربت Windows.
 إذا تعطل تشغيل ملف محلي، جرّب MP3 عادي معروف السلامة وأرسل أسطر [Ghiras/audio] من الطرفية. مهلة تجهيز الملف 15 ثانية لكل عملية، وتظهر إعادة المحاولة بدلاً من التحميل بلا نهاية. هذه معالجة تشخيصية وليست إثباتاً لحل عطل المشغل الأصلي.
 
-### توافق Android (0.3.1)
-تم تحديث file_picker إلى 11.0.3 وتعديل استدعاء API إلى FilePicker.pickFiles() لمعالجة تعارض compileSdk 34 مع flutter_plugin_android_lifecycle الذي يتطلب API 36 أو أحدث. لا تعدّل ملفات Pub Cache أو تخفض إصدار lifecycle. بعد السحب شغّل flutter pub get ثم flutter analyze ثم flutter run -d <device-id>. إن استمر الخطأ أرسل سجل البناء وملف android/settings.gradle.kts (أو settings.gradle) لتشخيص إصدار AGP المحلي. تحذير SDK XML منفصل عن خطأ AAR.
+### توافق Android (0.3.2)
+يعتمد المشروع file_picker 13.4.1 بدلاً من سلسلة 11 التي تحتوي على خلل معروف في تسجيل المكوّن Android تحت AGP 9 مع تعطيل built-in Kotlin. راجع https://github.com/vicajilau/flutter_file_picker/issues/2200 .
+تمت مواءمة API الجديدة: pickFiles ترجع قائمة مباشرة، والإلغاء يرجع قائمة فارغة، واستيراد الصوت يستخدم readAsByteStream حتى لا يعتمد على مسار محلي من مزود الملفات أو تحميل الحلقة كاملة في الذاكرة.
+بعد السحب شغّل flutter clean ثم flutter pub get ثم flutter analyze ثم flutter test ثم flutter run. لا تعدّل GeneratedPluginRegistrant.java أو Pub Cache يدوياً. إذا استمر الخطأ أرسل السجل و android/settings.gradle.kts و android/gradle.properties. لم يُختبر البناء في بيئة الموصل.
 
 ### الاختبارات
 ```bat
