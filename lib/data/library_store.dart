@@ -134,7 +134,9 @@ class DiskLibraryStore implements LibraryStore {
         final name = row['name'];
         final entries = row['episodeIds'];
         if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
-            entries is! List || !listIds.add(id)) continue;
+            entries is! List || !listIds.add(id)) {
+          continue;
+        }
         listeningLists.add(ListeningList(id: id, name: name,
           episodeIds: entries.whereType<String>().where(ids.contains).toSet().toList()));
       }

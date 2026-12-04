@@ -379,8 +379,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final saved = result;
     setState(() { _lists.clear(); _lists.addAll(saved.lists); });
     await _saveLibrary();
-    if (!mounted || result.playId == null || _busy) return;
-    final list = _lists.firstWhere((item) => item.id == result.playId);
+    final playId = saved.playId;
+    if (!mounted || playId == null || _busy) return;
+    final list = _lists.firstWhere((item) => item.id == playId);
     final ids = list.episodeIds.where((id) => _episodeById(id) != null).toList();
     if (ids.isEmpty) return;
     _queue.start(list.name, ids);
@@ -668,7 +669,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     );
     if (!mounted || selected == null) return;
     final episode = _episodeById(selected.episodeId);
-    if (episode != null) await _open(episode, atMs: selected.positionMs);
+    if (episode != null) {
+      await _open(episode, atMs: selected.positionMs);
+    }
   }
 
   void _showPlayer() {
