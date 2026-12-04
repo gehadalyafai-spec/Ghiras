@@ -8,7 +8,8 @@
     "backup:local": "node tools/local_backup.mjs create",
     "backup:verify": "node tools/local_backup.mjs verify",
     "cloud:check": "node tools/cloud_preflight.mjs",
-    "catalog:smoke": "node tools/catalog_smoke.mjs"
+    "catalog:smoke": "node tools/catalog_smoke.mjs",
+    "cloud:setup": "node tools/cloud_setup.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

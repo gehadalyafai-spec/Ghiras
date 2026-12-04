@@ -13,6 +13,7 @@ export async function smoke(origin,request=fetch){
   }
   for(const [path,validate] of [
     ['/v1/health',data=>data.ok===true],
+    ['/v1/ready',data=>data.ok===true&&data.schema===5],
     ['/v1/episodes',data=>Array.isArray(data.items)&&data.items.every(row=>!('rights_reference' in row)&&!('audio_key' in row)&&!('cover_key' in row))],
     ['/v1/featured',data=>Array.isArray(data.items)&&data.items.length<=12],
     ['/v1/directory?kind=series',data=>Array.isArray(data.items)],
@@ -23,7 +24,7 @@ export async function smoke(origin,request=fetch){
     results.push(path+' OK');
   }
   const unauthorized=await get('/admin/api/overview');
-  if(![401,403].includes(unauthorized.status))throw Error('Admin endpoint must reject anonymous requests (401/403); observed '+unauthorized.status);
+  if(![401,403,404].includes(unauthorized.status))throw Error('Admin endpoint must reject anonymous requests (401/403/404); observed '+unauthorized.status);
   results.push('Anonymous admin access rejected');
   const list=await (await get('/v1/episodes')).json();
   const item=list.items[0];

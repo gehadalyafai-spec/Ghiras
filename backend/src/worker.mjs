@@ -193,6 +193,16 @@ export default {async fetch(request,env){
     if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; img-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     if(path.startsWith('/admin/api/'))return await admin(request,env,path);
     if(path==='/v1/health'&&request.method==='GET')return json({ok:true,version:1});
+    if(path==='/v1/ready'&&request.method==='GET'){
+      // Bounded read probes confirm schema and storage bindings, not just Worker execution.
+      try{
+        await env.DB.prepare('SELECT id,cover_key FROM episodes LIMIT 1').first();
+        await env.DB.prepare('SELECT priority FROM featured_episodes LIMIT 1').first();
+        await env.DB.prepare('SELECT episode_id FROM episode_search LIMIT 1').first();
+        await env.AUDIO.list({limit:1,prefix:'audio/'});
+        return json({ok:true,schema:5});
+      }catch{return json({ok:false},503);}
+    }
     if(path==='/v1/episode'&&request.method==='GET'){
       const id=url.searchParams.get('id')||'';
       if(!idPattern.test(id))return error('invalid episode',400);
