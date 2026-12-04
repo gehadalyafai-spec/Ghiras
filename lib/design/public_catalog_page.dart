@@ -198,14 +198,16 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       final items = await widget.catalog.fetchSeriesQueue(CatalogFilter(series: name, speaker: speaker),
         cancelled: () => !active(),
         onProgress: (count) { if (active()) setState(() => _seriesCount = count); });
-      if (!active()) return;
+      if (!mounted || !active()) return;
       if (items.isEmpty) throw StateError('Empty series');
       setState(() => _preparingSeries = false);
       Navigator.pop(context, PublicPlaybackSelection.series(name, items));
     } catch (error) {
       debugPrint('[Ghiras/series] $error');
-      if (active()) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر تجهيز السلسلة كاملة، أو تجاوزت 300 درس. يمكنك تشغيل الدروس المعروضة.')));
+      if (mounted && active()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تجهيز السلسلة كاملة، أو تجاوزت 300 درس. يمكنك تشغيل الدروس المعروضة.')));
+      }
     } finally {
       if (active()) setState(() => _preparingSeries = false);
     }

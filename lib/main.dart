@@ -544,7 +544,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           : remote ? active.setUrl(episode.path) : active.setFilePath(episode.path)).timeout(_loadLimit);
       final saved = atMs ?? _positions[_positionKey(episode)] ?? 0;
       if (atMs != null) {
-        final target = total == null ? atMs : queued && atMs >= total.inMilliseconds - 1000 ? 0 : atMs.clamp(0, total.inMilliseconds).toInt();
+        final target = total == null ? atMs :
+          (queued && atMs >= total.inMilliseconds - 1000 ? 0 : atMs.clamp(0, total.inMilliseconds).toInt());
         await active.seek(Duration(milliseconds: target)).timeout(_loadLimit);
       } else if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
         await active.seek(Duration(milliseconds: saved)).timeout(_loadLimit);
