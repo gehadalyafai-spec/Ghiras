@@ -104,6 +104,22 @@ async function admin(request,env,path) {
     if(!['speakers','categories','series'].includes(kind)||!Number.isInteger(page)||page<1||page>500)return error('invalid directory',400);
     return json(await readDirectory(env.DB,kind,page));
   }
+  const renameCategory=/^\/admin\/api\/categories\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+  if(renameCategory&&request.method==='POST'){
+    let name,previous;
+    try{const v=await body(request);name=str(v.name,150,true);previous=str(v.previous,150,true);}catch{return error('invalid category',400);}
+    const id=renameCategory[1];
+    const r=await env.DB.prepare('UPDATE categories SET name=? WHERE id=? AND name=? AND NOT EXISTS (SELECT 1 FROM categories WHERE name=? AND id<>?) RETURNING id').bind(name,id,previous,name,id).first();
+    return r?json({ok:true}):error('category conflict',409);
+  }
+  const episodeCategory=/^\/admin\/api\/episode-category\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+  if(episodeCategory&&request.method==='POST'){
+    let category,revision;
+    try{const v=await body(request);category=str(v.category_id||'',80);revision=str(v.revision,80);}catch{return error('invalid category',400);}
+    if(category&&!await env.DB.prepare('SELECT id FROM categories WHERE id=?').bind(category).first())return error('invalid category',400);
+    const r=await env.DB.prepare('UPDATE episodes SET category_id=?,revision=? WHERE id=? AND revision=? RETURNING id').bind(category||null,crypto.randomUUID(),episodeCategory[1],revision).first();
+    return r?json({ok:true}):error('draft changed; reload',409);
+  }
   if(path==='/admin/api/categories'&&request.method==='POST'){
     let name;
     try{const v=await body(request);name=str(v.name,150,true);}catch{return error('invalid category',400);}
@@ -159,12 +175,12 @@ async function admin(request,env,path) {
     const changed=old&&old.audio_key!==v.key;
     const values=[v.title,speakerId,v.description,v.duration,v.source||null,v.key,changed?'pending':v.approved?'approved':'pending',v.rights||null,changed?0:v.download,changed?0:v.music,changed?0:v.ads,changed?0:v.reviewed,v.category||null,v.series,v.number,revision];
     if(old){
-      statements.push(env.DB.prepare("UPDATE episodes SET title=?,speaker_id=?,description=?,duration_seconds=?,source_url=?,audio_key=?,rights_status=?,rights_reference=?,download_allowed=?,music_free=?,ads_free=?,reviewed=?,category_id=?,series_title=?,series_number=?,revision=?,status='draft' WHERE id=? AND revision=? AND status<>'published'").bind(...values,v.id,v.revision));
+      statements.push(env.DB.prepare("UPDATE episodes SET title=?,speaker_id=?,description=?,duration_seconds=?,source_url=?,audio_key=?,rights_status=?,rights_reference=?,download_allowed=?,music_free=?,ads_free=?,reviewed=?,category_id=?,series_title=?,series_number=?,revision=?,status='draft' WHERE id=? AND revision=? AND status<>'published' RETURNING id,revision").bind(...values,v.id,v.revision));
     }else{
-      statements.push(env.DB.prepare("INSERT INTO episodes(title,speaker_id,description,duration_seconds,source_url,audio_key,rights_status,rights_reference,download_allowed,music_free,ads_free,reviewed,category_id,series_title,series_number,revision,id,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'draft') ON CONFLICT(id) DO NOTHING").bind(...values,v.id));
+      statements.push(env.DB.prepare("INSERT INTO episodes(title,speaker_id,description,duration_seconds,source_url,audio_key,rights_status,rights_reference,download_allowed,music_free,ads_free,reviewed,category_id,series_title,series_number,revision,id,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'draft') ON CONFLICT(id) DO NOTHING RETURNING id,revision").bind(...values,v.id));
     }
     const results=await env.DB.batch(statements);
-    if(results[results.length-1].meta.changes!==1)return error('conflicting update',409);
+    if(results.at(-1)?.results?.[0]?.revision!==revision)return error('conflicting update',409);
     return json({ok:true});
   }
   const match=/^\/admin\/api\/(publish|withdraw)\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
@@ -176,14 +192,14 @@ async function admin(request,env,path) {
       const r=await env.DB.prepare("UPDATE episodes SET status='withdrawn',revision=? WHERE id=? AND status='published' AND revision=?").bind(crypto.randomUUID(),id,revision).run();
       return r.meta.changes?json({ok:true}):error('not found',404);
     }
-    const row=await env.DB.prepare("SELECT * FROM episodes WHERE id=? AND status='draft'").bind(id).first();
+    const row=await env.DB.prepare("SELECT * FROM episodes WHERE id=? AND status IN ('draft','withdrawn')").bind(id).first();
     if(!row)return error('draft not found',404);
     if(row.revision!==revision)return error('draft changed; reload',409);
     const missing=publicationIssues(row);
     if(missing.length)return json({error:'review and rights required',missing},409);
     const object=await env.AUDIO.head(row.audio_key);
     if(!object||object.size===0)return error('audio missing',409);
-    const r=await env.DB.prepare("UPDATE episodes SET status='published',revision=? WHERE id=? AND revision=? AND status='draft' AND audio_key=? AND rights_reference=? AND rights_status='approved' AND reviewed=1 AND music_free=1 AND ads_free=1 AND duration_seconds>0").bind(crypto.randomUUID(),id,row.revision,row.audio_key,row.rights_reference).run();
+    const r=await env.DB.prepare("UPDATE episodes SET status='published',revision=? WHERE id=? AND revision=? AND status IN ('draft','withdrawn') AND audio_key=? AND rights_reference=? AND rights_status='approved' AND reviewed=1 AND music_free=1 AND ads_free=1 AND duration_seconds>0").bind(crypto.randomUUID(),id,row.revision,row.audio_key,row.rights_reference).run();
     return r.meta.changes?json({ok:true}):error('draft changed',409);
   }
   return error('not found',404);

@@ -63,3 +63,20 @@ test('public search rejects oversized filters before database access',async()=>{
   const r=await worker.fetch(new Request(url),{});
   assert.equal(r.status,400);
 });
+
+test('withdrawn episode can be republished with current revision and valid review',async()=>{
+  const secret='a'.repeat(64);
+  const env={ADMIN_TOKEN:secret,DB:{prepare(sql){
+    assert.match(sql,/status IN \('draft','withdrawn'\)/);
+    return {bind(){return {first:async()=>({...ready,status:'withdrawn',revision:'v1'}),run:async()=>({meta:{changes:1}})}}};
+  }},AUDIO:{head:async()=>({size:100})}};
+  const r=await worker.fetch(new Request('https://example.test/admin/api/publish/one',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({revision:'v1'})}),env);
+  assert.equal(r.status,200);
+});
+test('draft save confirms returned revision rather than FTS trigger change count',async()=>{
+  const secret='a'.repeat(64);
+  let saved;
+  const env={ADMIN_TOKEN:secret,DB:{prepare(sql){return{bind(...args){if(sql.startsWith('UPDATE episodes')){assert.match(sql,/RETURNING id,revision/);saved={id:args.at(-2),revision:args.at(-3)};}return {first:async()=>({status:'withdrawn',revision:'v1',audio_key:'audio/example.mp3'})};}}},batch:async()=>[{meta:{changes:9},results:[saved]}]}};
+  const r=await worker.fetch(new Request('https://example.test/admin/api/draft',{method:'POST',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify({id:'one',title:'درس',audio_key:'audio/example.mp3',duration_seconds:240,revision:'v1'})}),env);
+  assert.equal(r.status,200);
+});

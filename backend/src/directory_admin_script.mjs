@@ -15,7 +15,11 @@ function renderDirectory(data){
       groupFilter={kind:directoryKind,id:row.id,series:directoryKind==='series'?row.name:'',label:row.name+(row.speaker?' — '+row.speaker:'')};
       renderGroupFilter();byId('query').value='';byId('status').value='';page=1;showPanel('libraryPanel');perform(refresh);
     };
-    article.append(summary,button);root.append(article);
+    article.append(summary,button);
+    if(directoryKind==='categories'){
+      const edit=document.createElement('button');edit.className='alt';edit.textContent='تعديل الاسم';edit.onclick=()=>perform(async()=>{const name=prompt('اسم التصنيف',row.name);if(name===null||name.trim()===row.name)return;if(!name.trim()||name.trim().length>150)throw Error('أدخل اسمًا صحيحًا.');await api('categories/'+encodeURIComponent(row.id),{name:name.trim(),previous:row.name});await refresh();await loadDirectory();message.textContent='تم تعديل اسم التصنيف.';});article.append(edit);
+    }
+    root.append(article);
   }
   if(!data.items.length)root.textContent='لا توجد عناصر في هذا القسم.';
   directoryNext=data.next_page;byId('directoryPage').textContent='صفحة '+directoryPage;
