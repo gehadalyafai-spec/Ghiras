@@ -3,6 +3,7 @@ import { parseRange, audioType, uploadAudio, MAX_UPLOAD_BYTES } from './audio_he
 import { publicationIssues } from './editorial.mjs';
 import { readDirectory, directoryFilter, inspectStorage } from './catalog_directory.mjs';
 import { publicSearch } from './catalog_search.mjs';
+import { publicDirectory, selectedEpisodes, setFeatured } from './public_discovery.mjs';
 
 const visible = "e.status='published' AND e.rights_status='approved' AND length(trim(e.rights_reference))>0 AND e.reviewed=1 AND e.music_free=1 AND e.ads_free=1 AND e.audio_key IS NOT NULL AND e.duration_seconds>0";
 const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category";
@@ -71,6 +72,12 @@ async function admin(request,env,path) {
     if(!object)return error('audio missing',404);
     return new Response(object.body,{headers:{'Content-Type':audioType(row.audio_key),'Content-Length':String(head.size),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }
+  const feature=/^\/admin\/api\/featured\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+  if(feature&&request.method==='POST'){
+    let enabled;
+    try{const v=await body(request);if(typeof v.enabled!=='boolean')throw Error();enabled=v.enabled;}catch{return error('invalid feature',400);}
+    return await setFeatured(env.DB,feature[1],enabled,visible)?json({ok:true}):error('feature unavailable or full',409);
+  }
   if(path==='/admin/api/directory'&&request.method==='GET'){
     const params=new URL(request.url).searchParams;
     const kind=params.get('kind')||'',page=Number(params.get('page')||1);
@@ -99,7 +106,7 @@ async function admin(request,env,path) {
     if(!Number.isInteger(page)||page<1||page>500||q.length>120||!['','draft','published','withdrawn'].includes(status))return error('invalid filter',400);
     let group;
     try{group=directoryFilter(params.get('group')||'',params.get('group_id')||'',params.get('group_series')||'');}catch{return error('invalid group',400);}
-    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+(params.get('group')==='series'?" ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id":" ORDER BY e.id DESC")+" LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
+    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category,EXISTS(SELECT 1 FROM featured_episodes f WHERE f.episode_id=e.id) AS featured FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+(params.get('group')==='series'?" ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id":" ORDER BY e.id DESC")+" LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
     return json({items:results.slice(0,30).map(row=>({...row,publish_issues:publicationIssues(row)})),next_page:results.length>30?page+1:null});
   }
   if(path==='/admin/api/draft'&&request.method==='POST'){
@@ -167,6 +174,14 @@ export default {async fetch(request,env){
     if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     if(path.startsWith('/admin/api/'))return await admin(request,env,path);
     if(path==='/v1/health'&&request.method==='GET')return json({ok:true,version:1});
+    if(path==='/v1/featured'&&request.method==='GET'){
+      return json({items:(await selectedEpisodes(env.DB,visible,publicFields)).map(publicEpisode)});
+    }
+    if(path==='/v1/directory'&&request.method==='GET'){
+      const kind=url.searchParams.get('kind')||'',page=Number(url.searchParams.get('page')||1);
+      if(!['categories','speakers','series'].includes(kind)||!Number.isInteger(page)||page<1||page>500)return error('invalid directory',400);
+      return json(await publicDirectory(env.DB,kind,page,visible));
+    }
     if(path==='/v1/facets'&&request.method==='GET'){
       const joins=' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible;
       const fields=[['categories','c.name'],['speakers','s.name'],['series','e.series_title']];
@@ -190,11 +205,12 @@ export default {async fetch(request,env){
       for(const [column,value] of [['c.name',category],['s.name',speaker],['e.series_title',series]]){
         if(value){predicates.push(column+'=?');args.push(value);}
       }
+      if(series&&url.searchParams.has('speaker')&&!speaker){predicates.push("COALESCE(s.name,'')=''");}
       let search;
       try{search=publicSearch(q);}catch{return error('invalid filter',400);}
       if(search.sql){predicates.push(search.sql);args.push(...search.args);}
       const extra=predicates.length?' AND '+predicates.join(' AND '):'';
-      const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+extra+' ORDER BY e.id DESC LIMIT 31 OFFSET ?').bind(...args,(page-1)*30).all();
+      const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+extra+(series?' ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id':' ORDER BY e.id DESC')+' LIMIT 31 OFFSET ?').bind(...args,(page-1)*30).all();
       return json({items:results.slice(0,30).map(publicEpisode),next_page:results.length>30?page+1:null});
     }
     const match=/^\/v1\/(audio|download)\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
