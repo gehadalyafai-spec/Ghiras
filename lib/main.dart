@@ -683,10 +683,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       builder: (pageContext) => ValueListenableBuilder<int>(valueListenable: _playerRevision, builder: (context, revision, child) => StatefulBuilder(builder: (context, updatePage) {
         final player = _player;
         final episode = _current;
-        if (player == null || episode == null) return Scaffold(
-          appBar: AppBar(title: const Text('مجلس الاستماع')),
-          body: Center(child: _audioError == null ? const CircularProgressIndicator() : Text(_audioError!)),
-        );
+        if (player == null || episode == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('مجلس الاستماع')),
+            body: Center(child: _audioError == null ? const CircularProgressIndicator() : Text(_audioError!)),
+          );
+        }
         final background = focusMode ? const Color(0xFF0C241F) : _pine;
         final height = MediaQuery.sizeOf(context).height;
         return Scaffold(
