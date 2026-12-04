@@ -1,0 +1,2 @@
+# 0.10 — Personal listening lists
+Create, rename, remove, select and reorder local/downloaded episodes. Save lists with the existing library JSON. Play selected list in order, with a manual next button and auto-advance while the app process is alive. No repeat, shuffle or persistent active queue. Manual single episode selection clears queue. Deleting a source removes its references from lists; deleting a list does not delete audio. No dependency changes. Tests authored; Flutter/device tests pending. System lock-screen next-track support remains unverified.

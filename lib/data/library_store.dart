@@ -22,17 +22,31 @@ class ListeningNote {
   };
 }
 
+class ListeningList {
+  const ListeningList({required this.id, required this.name, this.episodeIds = const []});
+  final String id, name;
+  final List<String> episodeIds;
+
+  ListeningList copyWith({String? name, List<String>? episodeIds}) =>
+      ListeningList(id: id, name: name ?? this.name,
+        episodeIds: List.unmodifiable(episodeIds ?? this.episodeIds));
+
+  Map<String, Object> toJson() => {'id': id, 'name': name, 'episodeIds': episodeIds};
+}
+
 class LibrarySnapshot {
-  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const []});
+  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const [], this.listeningLists = const []});
   final List<LocalEpisode> episodes;
   final Set<String> favorites;
   final Map<String, int> positions;
   final List<String> recent;
   final List<ListeningNote> notes;
+  final List<ListeningList> listeningLists;
   Map<String, Object> toJson() => {
     'version': 1, 'episodes': episodes.map((e) => e.toJson()).toList(),
     'favorites': favorites.toList(), 'positions': positions, 'recent': recent,
     'notes': notes.map((note) => note.toJson()).toList(),
+    'listeningLists': listeningLists.map((list) => list.toJson()).toList(),
   };
 }
 
@@ -107,7 +121,23 @@ class DiskLibraryStore implements LibraryStore {
         }
       }
     }
-    return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions, recent: recent, notes: notes);
+    final listeningLists = <ListeningList>[];
+    final rawLists = data['listeningLists'];
+    final listIds = <String>{};
+    if (rawLists is List) {
+      for (final row in rawLists) {
+        if (row is! Map) continue;
+        final id = row['id'];
+        final name = row['name'];
+        final entries = row['episodeIds'];
+        if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
+            entries is! List || !listIds.add(id)) continue;
+        listeningLists.add(ListeningList(id: id, name: name,
+          episodeIds: entries.whereType<String>().where(ids.contains).toSet().toList()));
+      }
+    }
+    return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions,
+      recent: recent, notes: notes, listeningLists: listeningLists);
   }
 
   @override

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'data/library_store.dart';
 import 'data/arabic_search.dart';
+import 'data/listening_queue.dart';
+import 'design/listening_lists_page.dart';
 import 'data/public_catalog.dart';
 import 'design/public_catalog_page.dart';
 import 'design/listening_seek_bar.dart';
@@ -96,6 +98,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   final _positions = <String, int>{};
   final _recent = <String>[];
   final _notes = <ListeningNote>[];
+  final _lists = <ListeningList>[];
+  final _queue = ListeningQueue();
+  final _playerRevision = ValueNotifier<int>(0);
+  bool _advancing = false;
+  bool _playerPageOpen = false;
+  StreamSubscription<ProcessingState>? _completionSubscription;
   Timer? _checkpointTimer;
   Timer? _sleepTimer;
   DateTime? _sleepUntil;
@@ -113,7 +121,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _store = widget.store ?? DiskLibraryStore();
     unawaited(_restore());
-    _checkpointTimer = Timer.periodic(const Duration(seconds: 5), (_) => _checkpoint());
+    _checkpointTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _checkpoint();
+      unawaited(_advanceQueue());
+    });
   }
 
   Future<void> _restore() async {
@@ -126,6 +137,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         _positions.addAll(saved.positions);
         _recent.addAll(saved.recent);
         _notes.addAll(saved.notes);
+        _lists.addAll(saved.listeningLists);
         _storeReady = true;
       });
     } catch (error) {
@@ -149,6 +161,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   LibrarySnapshot _snapshot() => LibrarySnapshot(
     episodes: List.of(_library), favorites: Set.of(_favorites),
     positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
+    listeningLists: List.of(_lists),
   );
 
   bool _isRemote(LocalEpisode episode) => episode.id.startsWith('remote:');
@@ -196,6 +209,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       final updated = LibrarySnapshot(
         episodes: [..._library, saved], favorites: Set.of(_favorites),
         positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
+        listeningLists: List.of(_lists),
       );
       await _store.save(updated);
       committed = true;
@@ -330,8 +344,53 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _open(LocalEpisode episode, {int? atMs}) async {
+  Future<void> _manageLists() async {
+    if (_busy || !_storeReady) return;
+    final result = await Navigator.of(context).push<ListeningListsResult>(MaterialPageRoute(
+      builder: (_) => ListeningListsPage(lists: List.of(_lists), episodes: List.of(_library)),
+    ));
+    if (!mounted || result == null || _busy) return;
+    setState(() { _lists.clear(); _lists.addAll(result.lists); });
+    await _saveLibrary();
+    if (!mounted || result.playId == null || _busy) return;
+    final list = _lists.firstWhere((item) => item.id == result.playId);
+    final ids = list.episodeIds.where((id) => _episodeById(id) != null).toList();
+    if (ids.isEmpty) return;
+    _queue.start(list.name, ids);
+    _advancing = true;
+    try {
+      await _open(_episodeById(ids.first)!, atMs: 0, queued: true, showPlayer: false);
+      if (mounted && _current != null) _showPlayer();
+    } finally {
+      _advancing = false;
+    }
+  }
+
+  Future<void> _advanceQueue({bool skip = false}) async {
+    final current = _current;
+    final player = _player;
+    if (!mounted || _busy || _advancing || !_queue.active || current == null || player == null) return;
+    if (!skip && player.processingState != ProcessingState.completed) return;
+    final nextId = _queue.nextAfter(current.id);
+    if (nextId == null) {
+      _queue.clear();
+      _playerRevision.value++;
+      if (mounted) setState(() {});
+      return;
+    }
+    final next = _episodeById(nextId);
+    if (next == null) { _queue.remove(nextId); return; }
+    _advancing = true;
+    try {
+      await _open(next, atMs: 0, queued: true, showPlayer: false);
+    } finally {
+      _advancing = false;
+    }
+  }
+
+  Future<void> _open(LocalEpisode episode, {int? atMs, bool queued = false, bool showPlayer = true}) async {
     if (_busy) return;
+    if (!queued) _queue.clear();
     if (_current?.id == episode.id && _player != null && _audioError == null) {
       if (atMs != null) {
         try {
@@ -346,7 +405,11 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           return;
         }
       }
-      if (mounted) _showPlayer();
+      if (mounted) {
+        _playerRevision.value++;
+        setState(() {});
+        if (showPlayer) _showPlayer();
+      }
       return;
     }
     _checkpoint(force: true);
@@ -357,10 +420,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       _failedEpisode = null;
       _current = null;
     });
+    _playerRevision.value++;
     AudioPlayer? player;
     try {
       player = _player ??= AudioPlayer();
       final active = player;
+      _completionSubscription ??= active.processingStateStream.listen((state) {
+        if (state == ProcessingState.completed) unawaited(_advanceQueue());
+      });
       _audioErrors ??= active.errorStream.listen((error) {
         debugPrint('[Ghiras/audio] native error: ${error.code}: ${error.message}');
         final current = _current;
@@ -402,9 +469,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           _recent.insert(0, episode.id);
         }
       });
+      _playerRevision.value++;
       unawaited(_saveLibrary());
       unawaited(_play(active));
-      if (atMs != null && mounted) _showPlayer();
+      if (atMs != null && mounted && showPlayer) _showPlayer();
     } catch (error, stack) {
       final failed = player;
       if (failed != null && identical(_player, failed)) {
@@ -412,9 +480,13 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         final subscription = _audioErrors;
         _audioErrors = null;
         if (subscription != null) await subscription.cancel();
+        await _completionSubscription?.cancel();
+        _completionSubscription = null;
         await _releasePlayer(failed);
       }
+      _queue.clear();
       _reportAudioError(episode, error, stack);
+      if (mounted) _playerRevision.value++;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -443,6 +515,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     _checkpointTimer?.cancel();
     _sleepTimer?.cancel();
     _searchController.dispose();
+    final completion = _completionSubscription;
+    if (completion != null) unawaited(completion.cancel());
+    _playerRevision.dispose();
     final subscription = _audioErrors;
     if (subscription != null) unawaited(subscription.cancel());
     final player = _player;
@@ -570,13 +645,18 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   }
 
   void _showPlayer() {
-    final player = _player;
-    final episode = _current;
-    if (player == null || episode == null) return;
+    if (_player == null || _current == null || _playerPageOpen) return;
+    _playerPageOpen = true;
     var focusMode = false;
     unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (pageContext) => StatefulBuilder(builder: (context, updatePage) {
+      builder: (pageContext) => ValueListenableBuilder<int>(valueListenable: _playerRevision, builder: (context, revision, child) => StatefulBuilder(builder: (context, updatePage) {
+        final player = _player;
+        final episode = _current;
+        if (player == null || episode == null) return Scaffold(
+          appBar: AppBar(title: const Text('مجلس الاستماع')),
+          body: Center(child: _audioError == null ? const CircularProgressIndicator() : Text(_audioError!)),
+        );
         final background = focusMode ? const Color(0xFF0C241F) : _pine;
         final height = MediaQuery.sizeOf(context).height;
         return Scaffold(
@@ -628,7 +708,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                           child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id))),
                 ),
                 const SizedBox(height: 16),
-                _PlayerPanel(player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
+                _PlayerPanel(key: ValueKey(episode.id), player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
+                if (_queue.active && _queue.position(episode.id) >= 0) ...[
+                  const SizedBox(height: 8),
+                  Text('${_queue.name} · ${_queue.position(episode.id) + 1}/${_queue.length}', style: const TextStyle(color: _gold)),
+                  if (_queue.nextAfter(episode.id) != null) TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: _gold),
+                    onPressed: () => _advanceQueue(skip: true), icon: const Icon(Icons.skip_next), label: const Text('الصوتية التالية')),
+                ],
                 const SizedBox(height: 14),
                 if (!focusMode && !_isRemote(episode))
                   Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
@@ -643,8 +730,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             ),
           ))),
         );
-      }),
-    )));
+      })),
+    )).whenComplete(() => _playerPageOpen = false));
   }
 
   @override
@@ -823,6 +910,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         final player = _player;
         if (player != null) {
           await player.stop().timeout(_loadLimit);
+          await _completionSubscription?.cancel();
+          _completionSubscription = null;
           final subscription = _audioErrors;
           _audioErrors = null;
           if (subscription != null) await subscription.cancel();
@@ -838,6 +927,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         positions: Map.of(_positions)..remove(episode.id),
         recent: _recent.where((id) => id != episode.id).toList(),
         notes: _notes.where((note) => note.episodeId != episode.id).toList(),
+        listeningLists: _lists.map((list) => list.copyWith(episodeIds: list.episodeIds.where((id) => id != episode.id).toList())).toList(),
       );
       // Commit metadata before removing the private copy.
       await _store.save(snapshot);
@@ -848,6 +938,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         _positions.remove(episode.id);
         _recent.remove(episode.id);
         _notes.removeWhere((n) => n.episodeId == episode.id);
+        _lists.clear();
+        _lists.addAll(snapshot.listeningLists);
+        if (_queue.active) _queue.remove(episode.id);
         if (_failedEpisode?.id == episode.id) { _failedEpisode = null; _audioError = null; }
       });
       try {
@@ -998,6 +1091,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             PopupMenuButton<int>(tooltip: 'ترتيب الصوتيات', initialValue: _sortMode, onSelected: (v) => setState(() => _sortMode = v), itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('الأحدث إضافة')), PopupMenuItem(value: 1, child: Text('حسب العنوان'))], icon: const Icon(Icons.sort)),
           ]),
           const SizedBox(height: 12),
+          Card(elevation: 0, child: ListTile(
+            leading: const Icon(Icons.playlist_play, color: _pine),
+            title: const Text('قوائم الاستماع', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
+            subtitle: Text('${_lists.length} قائمة'),
+            trailing: const Icon(Icons.chevron_left), onTap: _busy ? null : _manageLists,
+          )),
           Card(
             color: const Color(0xFFE6EAE0),
             elevation: 0,
@@ -1128,7 +1227,7 @@ class _MiniPlayer extends StatelessWidget {
 }
 
 class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel({required this.player, required this.episode, required this.onPlay, required this.background, required this.focusMode});
+  const _PlayerPanel({super.key, required this.player, required this.episode, required this.onPlay, required this.background, required this.focusMode});
   final Color background;
   final bool focusMode;
   final AudioPlayer player;

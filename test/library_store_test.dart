@@ -18,6 +18,7 @@ void main() {
       final index = File('${root.path}${Platform.pathSeparator}ghiras-library${Platform.pathSeparator}library.json');
       final oldCatalog = jsonDecode(await index.readAsString()) as Map<String, dynamic>;
       oldCatalog.remove('notes');
+      oldCatalog.remove('listeningLists');
       await index.writeAsString(jsonEncode(oldCatalog));
       final restored = await DiskLibraryStore(root: root).load();
       expect(restored.episodes.single.title, 'اختبار');
@@ -25,6 +26,7 @@ void main() {
       expect(restored.positions[e.id], 12345);
       expect(restored.recent, [e.id]);
       expect(restored.notes, isEmpty);
+      expect(restored.listeningLists, isEmpty);
       await store.save(LibrarySnapshot(episodes: [e], notes: [
         ListeningNote(id: 'note-1', episodeId: e.id, positionMs: 12345, text: 'فائدة'),
       ]));
@@ -39,7 +41,12 @@ void main() {
       expect((await store.load()).favorites, isEmpty);
       final edited = e.withDetails(title: 'عنوان جديد', speaker: 'متحدث', category: 'تزكية النفس');
       final downloaded = edited.asDownload(speaker: 'متحدث', key: 'https://catalog.example/v1/audio/lesson-1');
-      await store.save(LibrarySnapshot(episodes: [downloaded]));
+      await store.save(LibrarySnapshot(episodes: [downloaded], listeningLists: [
+        ListeningList(id: 'list-1', name: 'مجالس الصباح', episodeIds: [e.id, 'missing', e.id]),
+      ]));
+      final list = (await store.load()).listeningLists.single;
+      expect(list.name, 'مجالس الصباح');
+      expect(list.episodeIds, [e.id]);
       final loaded = (await store.load()).episodes.single;
       expect(loaded.title, 'عنوان جديد');
       expect(loaded.speaker, 'متحدث');
