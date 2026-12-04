@@ -1,5 +1,6 @@
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' as cupertino;
 import '../data/app_preferences.dart';
 
 class GhirasTheme {
@@ -42,10 +43,10 @@ class GhirasTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: FadeThroughPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeThroughPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        TargetPlatform.android: const FadeThroughPageTransitionsBuilder(),
+        TargetPlatform.windows: const FadeThroughPageTransitionsBuilder(),
+        TargetPlatform.iOS: cupertino.CupertinoPageTransitionsBuilder(),
       }),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: isDark ? const Color(0xFF1C3029) : const Color(0xFFECEEE5),
