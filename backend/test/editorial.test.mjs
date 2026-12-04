@@ -28,6 +28,9 @@ test('admin HTML permits only blob audio playback and contains preview controls'
   const html=await r.text();
   assert.ok(html.includes('id="previewAudio"'));
   assert.ok(html.includes('id="formMessage"'));
+  assert.ok(html.includes('id="bulkFiles"'));
+  assert.ok(html.includes('function createBulkQueueHelpers()'));
+  assert.ok(html.includes("byId('bulkStart').onclick"));
   const script=html.split('<script>')[1].split('</script>')[0];
   assert.doesNotThrow(()=>new Script(script));
 });
