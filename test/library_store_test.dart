@@ -4,8 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ghiras/data/library_store.dart';
 import 'package:ghiras/data/app_preferences.dart';
 import 'package:ghiras/data/public_resume.dart';
+import 'package:ghiras/data/public_activity.dart';
 
 void main() {
+  test('public activity survives library reload without creating a local file entry', () async {
+    final root = await Directory.systemTemp.createTemp('ghiras-activity-');
+    try {
+      final store = DiskLibraryStore(root: root);
+      final activity = PublicActivity();
+      const entry = PublicActivityEntry(url: 'https://catalog.example/v1/audio/one', title: 'درس');
+      activity.toggle(entry);
+      activity.played(entry);
+      await store.save(LibrarySnapshot(publicActivity: activity.entries));
+      final restored = await DiskLibraryStore(root: root).load();
+      expect(restored.publicActivity.single.favorite, isTrue);
+      expect(restored.publicActivity.single.playedAt, greaterThan(0));
+      expect(restored.episodes, isEmpty);
+    } finally {
+      await root.delete(recursive: true);
+    }
+  });
   test('public progress survives disk reload without becoming a local episode', () async {
     final root = await Directory.systemTemp.createTemp('ghiras-public-progress-');
     try {
