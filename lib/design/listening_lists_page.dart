@@ -19,11 +19,12 @@ class ListeningListsPage extends StatefulWidget {
 class _ListeningListsPageState extends State<ListeningListsPage> {
   late final List<ListeningList> _lists = List.of(widget.lists);
   ListeningList? _selected;
+  bool _dirty = false;
 
   void _replace(ListeningList value) {
     final index = _lists.indexWhere((item) => item.id == value.id);
     if (index < 0) return;
-    setState(() { _lists[index] = value; _selected = value; });
+    setState(() { _lists[index] = value; _selected = value; _dirty = true; });
   }
 
   Future<void> _name({ListeningList? list}) async {
@@ -43,7 +44,7 @@ class _ListeningListsPageState extends State<ListeningListsPage> {
       _replace(list.copyWith(name: name));
     } else {
       final created = ListeningList(id: DateTime.now().microsecondsSinceEpoch.toString(), name: name);
-      setState(() { _lists.add(created); _selected = created; });
+      setState(() { _lists.add(created); _selected = created; _dirty = true; });
     }
   }
 
@@ -86,7 +87,7 @@ class _ListeningListsPageState extends State<ListeningListsPage> {
       ],
     ));
     if (!mounted || yes != true) return;
-    setState(() { _lists.removeWhere((item) => item.id == list.id); _selected = null; });
+    setState(() { _lists.removeWhere((item) => item.id == list.id); _selected = null; _dirty = true; });
   }
 
   void _finish({String? playId}) =>
@@ -96,7 +97,12 @@ class _ListeningListsPageState extends State<ListeningListsPage> {
   Widget build(BuildContext context) {
     final selected = _selected;
     final episodes = {for (final episode in widget.episodes) episode.id: episode};
-    return Scaffold(
+    return PopScope<ListeningListsResult>(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish();
+      },
+      child: Scaffold(
       appBar: AppBar(
         leading: IconButton(tooltip: 'رجوع', icon: const Icon(Icons.arrow_back),
           onPressed: selected == null ? () => _finish() : () => setState(() => _selected = null)),
@@ -150,6 +156,6 @@ class _ListeningListsPageState extends State<ListeningListsPage> {
             )),
           ]),
       ),
-    );
+    ));
   }
 }

@@ -28,7 +28,12 @@ void main() {
     expect(find.text('للقلب نصيب من يومك'), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'مكتبتي'));
     await tester.pumpAndSettle();
+    if (find.text('مكتبتك خالية الآن').evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.text('مكتبتك خالية الآن'), 120,
+        scrollable: find.descendant(of: find.byKey(const PageStorageKey('library-scroll')), matching: find.byType(Scrollable)));
+    }
     expect(find.text('مكتبتك خالية الآن'), findsOneWidget);
+    expect(find.text('قوائم الاستماع'), findsOneWidget);
     expect(find.text('دفتر الفوائد'), findsOneWidget);
     await tester.tap(find.widgetWithText(NavigationDestination, 'بحث'));
     await tester.pumpAndSettle();

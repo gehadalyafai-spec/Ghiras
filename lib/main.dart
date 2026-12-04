@@ -102,6 +102,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   final _queue = ListeningQueue();
   final _playerRevision = ValueNotifier<int>(0);
   bool _advancing = false;
+  bool _editingLists = false;
   bool _playerPageOpen = false;
   StreamSubscription<ProcessingState>? _completionSubscription;
   Timer? _checkpointTimer;
@@ -248,6 +249,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     _sleepUntil = minutes == 0 ? null : DateTime.now().add(Duration(minutes: minutes));
     if (minutes > 0) {
       _sleepTimer = Timer(Duration(minutes: minutes), () async {
+        _queue.clear();
+        if (mounted) _playerRevision.value++;
+        // If a source is changing, wait briefly for that operation before pausing.
+        for (var i = 0; i < 30 && _advancing && mounted; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
         try {
           await _player?.pause().timeout(_loadLimit);
         } catch (error) {
@@ -346,11 +353,18 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
 
   Future<void> _manageLists() async {
     if (_busy || !_storeReady) return;
-    final result = await Navigator.of(context).push<ListeningListsResult>(MaterialPageRoute(
-      builder: (_) => ListeningListsPage(lists: List.of(_lists), episodes: List.of(_library)),
-    ));
+    _editingLists = true;
+    ListeningListsResult? result;
+    try {
+      result = await Navigator.of(context).push<ListeningListsResult>(MaterialPageRoute<ListeningListsResult>(
+        builder: (_) => ListeningListsPage(lists: List.of(_lists), episodes: List.of(_library)),
+      ));
+    } finally {
+      _editingLists = false;
+    }
     if (!mounted || result == null || _busy) return;
-    setState(() { _lists.clear(); _lists.addAll(result.lists); });
+    final saved = result;
+    setState(() { _lists.clear(); _lists.addAll(saved.lists); });
     await _saveLibrary();
     if (!mounted || result.playId == null || _busy) return;
     final list = _lists.firstWhere((item) => item.id == result.playId);
@@ -369,7 +383,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   Future<void> _advanceQueue({bool skip = false}) async {
     final current = _current;
     final player = _player;
-    if (!mounted || _busy || _advancing || !_queue.active || current == null || player == null) return;
+    if (!mounted || _busy || _advancing || _editingLists || !_queue.active || current == null || player == null) return;
     if (!skip && player.processingState != ProcessingState.completed) return;
     final nextId = _queue.nextAfter(current.id);
     if (nextId == null) {
@@ -399,7 +413,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           final target = end == null ? atMs : atMs.clamp(0, end).toInt();
           await player.seek(Duration(milliseconds: target)).timeout(_loadLimit);
           _checkpoint(force: true);
-          unawaited(_play(player));
+          if (!queued || _queue.active) unawaited(_play(player));
         } catch (error, stack) {
           _reportAudioError(episode, error, stack);
           return;
@@ -471,7 +485,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       });
       _playerRevision.value++;
       unawaited(_saveLibrary());
-      unawaited(_play(active));
+      if (!queued || _queue.active) unawaited(_play(active));
       if (atMs != null && mounted && showPlayer) _showPlayer();
     } catch (error, stack) {
       final failed = player;
@@ -920,6 +934,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         }
         if (!mounted) return;
         setState(() { _current = null; _audioError = null; _failedEpisode = null; });
+        _queue.clear();
       }
       final snapshot = LibrarySnapshot(
         episodes: _library.where((e) => e.id != episode.id).toList(),
