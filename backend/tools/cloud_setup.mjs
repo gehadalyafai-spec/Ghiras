@@ -4,8 +4,8 @@ import {fileURLToPath} from 'node:url';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const resource=/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 export function buildConfigs({databaseId,databaseName,bucketName,adminHost,team,audience}){
-  if(!uuid.test(databaseId)||databaseId==='00000000-0000-0000-0000-000000000000')throw Error('Real D1 UUID required');
-  if(!resource.test(databaseName)||databaseName==='ghiras-local'||!resource.test(bucketName)||bucketName==='ghiras-local-audio')throw Error('Separate staging resources required');
+  if(typeof databaseId!=='string'||!uuid.test(databaseId)||databaseId==='00000000-0000-0000-0000-000000000000')throw Error('Real D1 UUID required');
+  if(typeof databaseName!=='string'||typeof bucketName!=='string'||!resource.test(databaseName)||databaseName==='ghiras-local'||!resource.test(bucketName)||bucketName==='ghiras-local-audio')throw Error('Separate staging resources required');
   const common={compatibility_date:'2026-01-01',preview_urls:false,
     d1_databases:[{binding:'DB',database_name:databaseName,database_id:databaseId,migrations_dir:'migrations'}],
     r2_buckets:[{binding:'AUDIO',bucket_name:bucketName}]};
@@ -26,13 +26,17 @@ async function main(){
   const {publicConfig,adminConfig}=buildConfigs({databaseId,databaseName,bucketName,adminHost,team,audience});
   // Exclusive writes; do not overwrite existing settings.
   const outputs=adminConfig?[['wrangler.public.generated.jsonc',publicConfig],['wrangler.admin.generated.jsonc',adminConfig]]:[['wrangler.public.generated.jsonc',publicConfig]];
-  // Precheck to avoid partial generation if an output already exists.
-  for(const [path] of outputs){
-    try{await readFile(path);throw Error('Already exists: '+path);}
-    catch(e){if(e.code!=='ENOENT')throw e;}
+  // Identical generated settings are reusable; conflicting settings are never overwritten.
+  const pending=[];
+  for(const [path,config] of outputs){
+    const content=JSON.stringify(config,null,2)+'\n';
+    try{
+      const previous=await readFile(path,'utf8');
+      if(previous!==content)throw Error('Conflicting existing configuration: '+path);
+    }catch(e){if(e.code!=='ENOENT')throw e;pending.push([path,content]);}
   }
-  for(const [path,config] of outputs)await writeFile(path,JSON.stringify(config,null,2)+'\n',{flag:'wx'});
-  console.log('Created '+outputs.map(([path])=>path).join(', ')+'. No network calls or deployment. Review resources first.');
+  for(const [path,content] of pending)await writeFile(path,content,{flag:'wx'});
+  console.log('Ready: '+outputs.map(([path])=>path).join(', ')+'. No network calls or deployment. Review resources first.');
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -1,1 +1,3 @@
 Cloud-focused release: separate public read-only and private Access-gated admin entrypoints; signed Access JWT verification with exact host and bearer admin API guard; generator for ignored Wrangler configs; bounded D1/R2 readiness endpoint and smoke check. No additional schema migration after 0005. Actual account resources, custom admin hostname, Access policy, deployment, billing and device tests are unverified. No remote operation performed. Local workflow unchanged.
+
+Added HTTPS Android test launcher (release mode, read-only smoke precheck, explicit device selection). Generated configs can be reused if byte-identical, conflicts are rejected. PowerShell/device and real Access/D1/R2 deployment tests remain pending.
