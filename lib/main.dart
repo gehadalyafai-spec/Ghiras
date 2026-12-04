@@ -222,7 +222,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     return PublicResume.read(_positions, episode.audioUri.toString());
   }
 
-  Future<void> _browsePublicCatalog() async {
+  Future<void> _browsePublicCatalog({String? initialCategory}) async {
     if (_busy || !_storeReady) return;
     _checkpoint(force: true);
     if (PublicCatalog.configuredUrl.isEmpty) {
@@ -239,6 +239,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final selected = await Navigator.of(context).push<PublicPlaybackSelection>(MaterialPageRoute<PublicPlaybackSelection>(
       builder: (_) => PublicCatalogPage(
         catalog: catalog,
+        initialCategory: initialCategory,
         isDownloaded: (episode) => _library.any((local) => local.downloadKey == catalog.downloadKey(episode)),
         onDownload: (episode, progress) => _downloadPublic(catalog, episode, progress),
         positionMs: (episode) => _publicPosition(catalog, episode),
@@ -1019,6 +1020,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   }
 
   void _openCategory(String category) {
+    if (PublicCatalog.configuredUrl.isNotEmpty) {
+      unawaited(_browsePublicCatalog(initialCategory: category));
+      return;
+    }
     setState(() {
       _categoryFilter = category;
       _libraryFilter = 0;
@@ -1428,7 +1433,7 @@ class _MiniPlayer extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                const Text('مجلس الاستماع', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Text(episode.speaker.isEmpty ? 'مجلس الاستماع' : episode.speaker, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
               StreamBuilder<PlayerState>(
                 stream: player.playerStateStream, initialData: player.playerState,
@@ -1442,7 +1447,8 @@ class _MiniPlayer extends StatelessWidget {
                   );
                 },
               ),
-              IconButton(onPressed: onExpand, tooltip: 'توسيع المشغل', icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white)),
+              if (MediaQuery.sizeOf(context).width >= 420)
+                IconButton(onPressed: onExpand, tooltip: 'توسيع المشغل', icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white)),
               IconButton(onPressed: onClose, tooltip: 'إغلاق المشغل وإيقاف الاستماع', icon: const Icon(Icons.close, color: Colors.white70)),
             ]),
           ),

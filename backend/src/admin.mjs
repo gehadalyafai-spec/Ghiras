@@ -152,7 +152,7 @@ byId('audioFile').onchange=()=>{
   byId('manualDuration').open=false;
   for(const name of flags)form.elements[name].checked=false;
   form.elements.rights_reference.value='';
-  if(!form.elements.title.value.trim())form.elements.title.value=file.name.replace(/\\.[^.]+$/,'').slice(0,200);
+  if(!form.elements.title.value.trim())form.elements.title.value=file.name.replace(/\\.[^.]+$/,'').replace(/^vidssave\\.com[ _-]*/i,'').replace(/[ _-]+(?:#?\\d+[ _-]+)?\\d+\\s*kbps$/i,'').trim().slice(0,200);
   uploadStatus('حجم الملف: '+(file.size/1048576).toFixed(2)+' MiB'+(file.size>LARGE_AUDIO_LIMIT?' — يتجاوز الحد المسموح':file.size>25*1024*1024?' — رفع مجزأ':''),file.size>LARGE_AUDIO_LIMIT);
   if(file.size>0&&file.size<=LARGE_AUDIO_LIMIT)showPreview(file,true);
 };

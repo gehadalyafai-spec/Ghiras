@@ -17,8 +17,9 @@ class PublicPlaybackSelection {
 }
 
 class PublicCatalogPage extends StatefulWidget {
-  const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload, this.positionMs, this.activity, this.onToggleFavorite, this.onClearHistory});
+  const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload, this.positionMs, this.activity, this.onToggleFavorite, this.onClearHistory, this.initialCategory});
   final PublicCatalog catalog;
+  final String? initialCategory;
   final int Function(PublicEpisode)? positionMs;
   final PublicActivity? activity;
   final bool Function(PublicActivityEntry)? onToggleFavorite;
@@ -126,6 +127,8 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   @override
   void initState() {
     super.initState();
+    _category = widget.initialCategory;
+    _applied = _draft;
     unawaited(_initialize());
   }
   Future<void> _initialize() async {
@@ -269,7 +272,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
             TextButton(onPressed: () => setState(() { _seriesGeneration++; _preparingSeries = false; }), child: const Text('إلغاء')),
           ]))));
     }
-    final visible = _cached || _error != null
+    final visible = _cached || _error != null || _loading
       ? _items.where(_applied.matches).toList() : _items;
     return PopScope(canPop: _downloading == null, child: Scaffold(
     appBar: AppBar(title: const Text('مكتبة غراس العامة'), actions: [
