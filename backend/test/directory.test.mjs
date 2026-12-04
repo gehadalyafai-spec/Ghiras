@@ -24,3 +24,19 @@ test('directory and storage administration are private',async()=>{
     assert.equal(r.status,401);
   }
 });
+
+test('public facets only include eligible published content and cap values',async()=>{
+  let calls=0;
+  const env={DB:{prepare(sql){
+    assert.match(sql,/e.status='published'/);
+    assert.match(sql,/rights_status='approved'/);
+    assert.match(sql,/LIMIT 201/);
+    calls++;
+    return {all:async()=>({results:Array.from({length:201},(_,i)=>({name:'item-'+i}))})};
+  }}};
+  const r=await worker.fetch(new Request('https://example.test/v1/facets'),env);
+  assert.equal(r.status,200);assert.equal(calls,3);
+  const data=await r.json();
+  assert.equal(data.categories.length,200);
+  assert.equal(data.categories_truncated,true);
+});

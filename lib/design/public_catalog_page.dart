@@ -57,7 +57,10 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('استخدم ثماني كلمات أو أقل للبحث.')));
       return;
     }
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _applied = filter);
+    // Search cached metadata immediately; retry/refresh explicitly reconnects.
+    if (_cached && _error != null) return;
     await _load(reset: true);
   }
 
@@ -108,7 +111,6 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       setState(() {
         if (reset) {
           _items.clear();
-
         }
         final existing = _items.map((e) => e.id).toSet();
         _items.addAll(result.items.where((e) => existing.add(e.id)));
@@ -204,7 +206,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           Card(child: ListTile(
             leading: const Icon(Icons.cloud_off_outlined),
             title: const Text('نسخة محفوظة من المكتبة'),
-            subtitle: Text('قد لا تعكس أحدث المحتوى. يمكن تشغيل المنزّل فقط حتى يعود الاتصال. آخر تحديث: ${_savedAt?.toLocal().toString().split('.').first ?? 'غير معروف'}'),
+            subtitle: Text('البحث في النسخة المحفوظة حاليًا. يمكن تشغيل المنزّل فقط؛ اضغط تحديث عند عودة الاتصال. آخر تحديث: ${_savedAt?.toLocal().toString().split('.').first ?? 'غير معروف'}'),
           )),
         ],
         if (_error != null) ...[
@@ -224,7 +226,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
               else if (item.downloadAllowed && !_cached && _error == null) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null || _loading ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
               Icon(_cached && !widget.isDownloaded(item) ? Icons.cloud_off_outlined : Icons.play_circle_outline),
             ]),
-            onTap: _downloading != null || _loading || (_cached && !widget.isDownloaded(item)) ? null : () => Navigator.pop(context, item),
+            onTap: _downloading != null || ((_loading || _cached) && !widget.isDownloaded(item)) ? null : () => Navigator.pop(context, item),
           )),
         if (!_loading && !_cached && _error == null && _next != null)
           OutlinedButton(onPressed: _downloading != null ? null : () => _load(), child: const Text('عرض المزيد')),

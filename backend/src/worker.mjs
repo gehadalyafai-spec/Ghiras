@@ -99,7 +99,7 @@ async function admin(request,env,path) {
     if(!Number.isInteger(page)||page<1||page>500||q.length>120||!['','draft','published','withdrawn'].includes(status))return error('invalid filter',400);
     let group;
     try{group=directoryFilter(params.get('group')||'',params.get('group_id')||'',params.get('group_series')||'');}catch{return error('invalid group',400);}
-    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+" ORDER BY e.id DESC LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
+    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+(params.get('group')==='series'?" ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id":" ORDER BY e.id DESC")+" LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
     return json({items:results.slice(0,30).map(row=>({...row,publish_issues:publicationIssues(row)})),next_page:results.length>30?page+1:null});
   }
   if(path==='/admin/api/draft'&&request.method==='POST'){
