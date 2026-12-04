@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'ghiras_theme.dart';
 
 const _forest = Color(0xFF173D32);
 const _gold = Color(0xFFDBC58F);
-const _muted = Color(0xFF647468);
 
 /// Scale-aware original botanical identity, rendered entirely offline.
 class GhirasArtwork extends StatelessWidget {
@@ -116,9 +116,9 @@ class GhirasSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _forest)),
+      Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
       const SizedBox(height: 4),
-      Text(subtitle, style: const TextStyle(color: _muted, fontSize: 13)),
+      Text(subtitle, style: TextStyle(color: GhirasTheme.muted(context), fontSize: 13)),
     ])),
     if (action != null && onAction != null) TextButton(onPressed: onAction, child: Text(action!)),
   ]);
@@ -145,10 +145,10 @@ class GhirasCategories extends StatelessWidget {
       builder: (context) => SafeArea(top: false, child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: _forest, size: 36),
+          Icon(icon, color: GhirasTheme.ink(context), size: 36),
           const SizedBox(height: 10),
-          Text(title, style: const TextStyle(fontSize: 23, color: _forest, fontWeight: FontWeight.bold)),
-          Text(subtitle, style: const TextStyle(color: _muted)),
+          Text(title, style: TextStyle(fontSize: 23, color: GhirasTheme.ink(context), fontWeight: FontWeight.bold)),
+          Text(subtitle, style: TextStyle(color: GhirasTheme.muted(context))),
           const SizedBox(height: 12),
           const Text('هذا القسم قيد الإعداد. ستظهر الحلقات هنا بعد اعتماد المحتوى وحقوق نشره.'),
           const SizedBox(height: 12),
@@ -166,7 +166,7 @@ class GhirasCategories extends StatelessWidget {
     return Wrap(spacing: 8, runSpacing: 8, children: [
       for (final (title, icon, color, subtitle) in items)
         SizedBox(width: width, child: Material(
-          color: color, borderRadius: BorderRadius.circular(18),
+          color: GhirasTheme.dark(context) ? Color.lerp(const Color(0xFF172B24), color, .12)! : color, borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: () {
@@ -176,15 +176,15 @@ class GhirasCategories extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Icon(icon, size: 23, color: _forest),
+                  Icon(icon, size: 23, color: GhirasTheme.ink(context)),
                   const Spacer(),
-                  const Icon(Icons.chevron_left, size: 17, color: _muted),
+                  Icon(Icons.chevron_left, size: 17, color: GhirasTheme.muted(context)),
                 ]),
                 const SizedBox(height: 10),
-                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: _forest)),
+                Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
                 if (!compact) ...[
                   const SizedBox(height: 3),
-                  Text(subtitle, style: const TextStyle(fontSize: 11, color: _muted)),
+                  Text(subtitle, style: TextStyle(fontSize: 11, color: GhirasTheme.muted(context))),
                 ],
               ]),
             ),
@@ -200,11 +200,11 @@ class GhirasEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFE5E3D9))),
+    decoration: BoxDecoration(color: GhirasTheme.tile(context), borderRadius: BorderRadius.circular(22), border: Border.all(color: Theme.of(context).dividerColor)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Icon(Icons.library_music_outlined, color: _forest, size: 30),
+      Icon(Icons.library_music_outlined, color: GhirasTheme.ink(context), size: 30),
       const SizedBox(height: 12),
-      const Text('ابدأ مجلسك الأول', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: _forest)),
+      Text('ابدأ مجلسك الأول', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
       const Text('أضف ملفًا صوتيًا تملك حق استخدامه لتجربة المشغل.'),
       const SizedBox(height: 12),
@@ -227,8 +227,8 @@ class GhirasNavigation extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: NavigationBar(
-          backgroundColor: const Color(0xFFECEEE5),
-          indicatorColor: const Color(0xFFD5E2D4),
+          backgroundColor: Theme.of(context).navigationBarTheme.backgroundColor,
+          indicatorColor: Theme.of(context).navigationBarTheme.indicatorColor,
           elevation: 0,
           height: 60,
           animationDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 260),

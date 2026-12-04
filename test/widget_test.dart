@@ -42,6 +42,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('استكشف غِراس'), findsOneWidget);
     expect(find.text('حياة القلب'), findsOneWidget);
+    await tester.tap(find.byTooltip('الإعدادات'));
+    await tester.pumpAndSettle();
+    expect(find.text('المظهر'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'ليلي'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

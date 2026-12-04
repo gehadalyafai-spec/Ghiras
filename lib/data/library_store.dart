@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:path_provider/path_provider.dart';
+import 'app_preferences.dart';
 
 class LocalEpisode {
   const LocalEpisode(this.title, this.path, this.id, {this.speaker = '', this.category = '', this.downloadKey = ''});
@@ -35,18 +36,20 @@ class ListeningList {
 }
 
 class LibrarySnapshot {
-  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const [], this.listeningLists = const []});
+  const LibrarySnapshot({this.episodes = const [], this.favorites = const {}, this.positions = const {}, this.recent = const [], this.notes = const [], this.listeningLists = const [], this.preferences = const AppPreferences()});
   final List<LocalEpisode> episodes;
   final Set<String> favorites;
   final Map<String, int> positions;
   final List<String> recent;
   final List<ListeningNote> notes;
   final List<ListeningList> listeningLists;
+  final AppPreferences preferences;
   Map<String, Object> toJson() => {
     'version': 1, 'episodes': episodes.map((e) => e.toJson()).toList(),
     'favorites': favorites.toList(), 'positions': positions, 'recent': recent,
     'notes': notes.map((note) => note.toJson()).toList(),
     'listeningLists': listeningLists.map((list) => list.toJson()).toList(),
+    'preferences': preferences.toJson(),
   };
 }
 
@@ -137,7 +140,8 @@ class DiskLibraryStore implements LibraryStore {
       }
     }
     return LibrarySnapshot(episodes: episodes, favorites: favorites, positions: positions,
-      recent: recent, notes: notes, listeningLists: listeningLists);
+      recent: recent, notes: notes, listeningLists: listeningLists,
+      preferences: AppPreferences.fromJson(data['preferences']));
   }
 
   @override

@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'data/library_store.dart';
+import 'data/app_preferences.dart';
+import 'design/ghiras_theme.dart';
+import 'design/settings_page.dart';
 import 'data/arabic_search.dart';
 import 'data/listening_queue.dart';
 import 'design/listening_lists_page.dart';
@@ -10,14 +13,12 @@ import 'package:animations/animations.dart';
 import 'design/ghiras_design.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:flutter/foundation.dart';
 
 const _pine = Color(0xFF173D32);
-const _paper = Color(0xFFF8F6EF);
 const _gold = Color(0xFFDBC58F);
 
 const _backgroundRequested = bool.fromEnvironment('GHIRAS_BACKGROUND_AUDIO');
@@ -39,53 +40,49 @@ Future<void> main() async {
   runApp(const GhirasApp());
 }
 
-class GhirasApp extends StatelessWidget {
+class GhirasApp extends StatefulWidget {
   const GhirasApp({super.key, this.libraryStore});
   final LibraryStore? libraryStore;
   @override
-  Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: _pine, surface: _paper);
-    return MaterialApp(
-      title: 'غِراس',
-      debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: scheme,
-        scaffoldBackgroundColor: _paper,
-        appBarTheme: const AppBarTheme(backgroundColor: _paper, surfaceTintColor: Colors.transparent, centerTitle: false),
-        dividerTheme: const DividerThemeData(color: Color(0xFFE5E3D9)),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true, fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
-        ),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-        pageTransitionsTheme: PageTransitionsTheme(builders: {
-          TargetPlatform.android: const FadeThroughPageTransitionsBuilder(),
-          TargetPlatform.windows: const FadeThroughPageTransitionsBuilder(),
-          TargetPlatform.iOS: cupertino.CupertinoPageTransitionsBuilder(),
-        }),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: _paper,
-          indicatorColor: scheme.primaryContainer,
-        ),
-      ),
-      home: GhirasHome(store: libraryStore),
-    );
-  }
+  State<GhirasApp> createState() => _GhirasAppState();
+}
+
+class _GhirasAppState extends State<GhirasApp> {
+  AppPreferences _preferences = const AppPreferences();
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'غِراس',
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: GhirasTheme.build(Brightness.light),
+    darkTheme: GhirasTheme.build(Brightness.dark),
+    themeMode: GhirasTheme.mode(_preferences.appearance),
+    themeAnimationDuration: _preferences.reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      return MediaQuery(data: media.copyWith(disableAnimations: media.disableAnimations || _preferences.reduceMotion),
+        child: child ?? const SizedBox.shrink());
+    },
+    home: GhirasHome(store: widget.libraryStore, onPreferencesChanged: (value) {
+      if (mounted) setState(() => _preferences = value);
+    }),
+  );
 }
 
 class GhirasHome extends StatefulWidget {
-  const GhirasHome({super.key, this.store});
+  const GhirasHome({super.key, this.store, this.onPreferencesChanged});
   final LibraryStore? store;
+  final ValueChanged<AppPreferences>? onPreferencesChanged;
   @override
   State<GhirasHome> createState() => _GhirasHomeState();
 }
 
 class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   final _library = <LocalEpisode>[];
+  AppPreferences _preferences = const AppPreferences();
   final _favorites = <String>{};
   AudioPlayer? _player;
   LocalEpisode? _current;
@@ -139,8 +136,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         _recent.addAll(saved.recent);
         _notes.addAll(saved.notes);
         _lists.addAll(saved.listeningLists);
+        _preferences = saved.preferences;
         _storeReady = true;
       });
+      widget.onPreferencesChanged?.call(_preferences);
     } catch (error) {
       debugPrint('[Ghiras/storage] restore: $error');
       _message('تعذر قراءة المكتبة المحفوظة. لم تُعدّل بياناتك.');
@@ -162,8 +161,22 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   LibrarySnapshot _snapshot() => LibrarySnapshot(
     episodes: List.of(_library), favorites: Set.of(_favorites),
     positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
-    listeningLists: List.of(_lists),
+    listeningLists: List.of(_lists), preferences: _preferences,
   );
+
+  void _showSettings() {
+    if (!_storeReady || _busy) return;
+    unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => GhirasSettingsPage(
+      preferences: _preferences, backgroundActive: _backgroundActive,
+      catalogConfigured: PublicCatalog.configuredUrl.isNotEmpty,
+      onChanged: (value) {
+        if (!mounted) return;
+        setState(() => _preferences = value);
+        widget.onPreferencesChanged?.call(value);
+        unawaited(_saveLibrary());
+      },
+    ))));
+  }
 
   bool _isRemote(LocalEpisode episode) => episode.id.startsWith('remote:');
 
@@ -210,7 +223,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       final updated = LibrarySnapshot(
         episodes: [..._library, saved], favorites: Set.of(_favorites),
         positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
-        listeningLists: List.of(_lists),
+        listeningLists: List.of(_lists), preferences: _preferences,
       );
       await _store.save(updated);
       committed = true;
@@ -758,12 +771,13 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Row(children: [
-          Icon(Icons.spa_outlined, color: _pine, size: 30),
-          SizedBox(width: 8),
-          Text('غِراس', style: TextStyle(fontWeight: FontWeight.w800, color: _pine)),
+        title: Row(children: [
+          Icon(Icons.spa_outlined, color: GhirasTheme.ink(context), size: 30),
+          const SizedBox(width: 8),
+          Text('غِراس', style: TextStyle(fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
         ]),
         actions: [
+          IconButton(tooltip: 'الإعدادات', onPressed: _busy || !_storeReady ? null : _showSettings, icon: const Icon(Icons.settings_outlined)),
           IconButton(
             tooltip: 'إضافة ملفات محلية',
             onPressed: _busy || !_storeReady ? null : _import,
@@ -783,7 +797,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                   onDestinationSelected: _selectTab,
                   extended: constraints.maxWidth >= 1150,
                   labelType: constraints.maxWidth >= 1150 ? null : NavigationRailLabelType.all,
-                  backgroundColor: _paper,
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                   destinations: [
                     for (final d in destinations)
                       NavigationRailDestination(icon: d.icon, selectedIcon: d.selectedIcon, label: Text(d.label)),
@@ -943,6 +957,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         recent: _recent.where((id) => id != episode.id).toList(),
         notes: _notes.where((note) => note.episodeId != episode.id).toList(),
         listeningLists: _lists.map((list) => list.copyWith(episodeIds: list.episodeIds.where((id) => id != episode.id).toList())).toList(),
+        preferences: _preferences,
       );
       // Commit metadata before removing the private copy.
       await _store.save(snapshot);
@@ -977,13 +992,13 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     key: const PageStorageKey('explore-scroll'),
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
     children: [
-      const Text('استكشف غِراس', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _pine)),
+      Text('استكشف غِراس', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
       const Text('تصفّح أبواب الخير بحسب ما يحتاجه قلبك.'),
       const SizedBox(height: 14),
-      Card(color: const Color(0xFFE1E9DC), elevation: 0, child: ListTile(
-        leading: const Icon(Icons.cloud_outlined, color: _pine),
-        title: const Text('مكتبة غراس العامة', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
+      Card(color: GhirasTheme.accentTile(context), elevation: 0, child: ListTile(
+        leading: Icon(Icons.cloud_outlined, color: GhirasTheme.ink(context)),
+        title: Text('مكتبة غراس العامة', style: TextStyle(fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
         subtitle: const Text('استمع إلى الصوتيات المعتمدة عبر الإنترنت'),
         trailing: const Icon(Icons.chevron_left),
         onTap: _busy ? null : _browsePublicCatalog,
@@ -991,7 +1006,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       const SizedBox(height: 14),
       GhirasCategories(onSelected: _openCategory),
       const SizedBox(height: 24),
-      const Text('المتحدثون في مكتبتي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _pine)),
+      Text('المتحدثون في مكتبتي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
       if (_library.every((e) => e.speaker.isEmpty))
         const Text('أضف اسم المتحدث من بيانات الصوتية لتصفّح تسجيلاته هنا.')
@@ -1018,9 +1033,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     key: const PageStorageKey('home-scroll'),
     padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
     children: [
-      const Text('مساحة للروح', style: TextStyle(fontSize: 13, color: Color(0xFF657469), fontWeight: FontWeight.w600)),
+      Text('مساحة للروح', style: TextStyle(fontSize: 13, color: GhirasTheme.muted(context), fontWeight: FontWeight.w600)),
       const SizedBox(height: 8),
-      const Text('السلام عليكم', style: TextStyle(fontSize: 23, color: _pine, fontWeight: FontWeight.w800)),
+      Text('السلام عليكم', style: TextStyle(fontSize: 23, color: GhirasTheme.ink(context), fontWeight: FontWeight.w800)),
       const SizedBox(height: 10),
       GhirasHero(
         actionLabel: _lastEpisode == null ? 'أضف صوتية' : 'أكمل استماعك',
@@ -1054,7 +1069,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       else
         ..._library.take(3).map(_episodeTile),
       const SizedBox(height: 24),
-      const Center(child: Text('غِراس • نسخة محلية تجريبية', style: TextStyle(color: Colors.black54, fontSize: 12))),
+      Center(child: Text('غِراس • نسخة تجريبية', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
     ],
   );
 
@@ -1079,7 +1094,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       key: PageStorageKey(search ? 'search-scroll' : 'library-scroll'),
       padding: const EdgeInsets.all(24),
       children: [
-        Text(search ? 'ابحث في مكتبتك' : 'مكتبتي', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: _pine)),
+        Text(search ? 'ابحث في مكتبتك' : 'مكتبتي', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
         const SizedBox(height: 16),
         if (search)
           TextField(
@@ -1107,17 +1122,17 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           ]),
           const SizedBox(height: 12),
           Card(elevation: 0, child: ListTile(
-            leading: const Icon(Icons.playlist_play, color: _pine),
-            title: const Text('قوائم الاستماع', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
+            leading: Icon(Icons.playlist_play, color: GhirasTheme.ink(context)),
+            title: Text('قوائم الاستماع', style: TextStyle(fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
             subtitle: Text('${_lists.length} قائمة'),
             trailing: const Icon(Icons.chevron_left), onTap: _busy ? null : _manageLists,
           )),
           Card(
-            color: const Color(0xFFE6EAE0),
+            color: GhirasTheme.accentTile(context),
             elevation: 0,
             child: ListTile(
-              leading: const Icon(Icons.bookmark_border, color: _pine),
-              title: const Text('دفتر الفوائد', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
+              leading: Icon(Icons.bookmark_border, color: GhirasTheme.ink(context)),
+              title: Text('دفتر الفوائد', style: TextStyle(fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
               subtitle: Text('${_notes.length} فائدة محفوظة'),
               trailing: const Icon(Icons.chevron_left),
               onTap: () => _showNotes(),
@@ -1129,7 +1144,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 40),
             child: Column(children: [
-              const Icon(Icons.headphones_outlined, size: 56, color: _pine),
+              Icon(Icons.headphones_outlined, size: 56, color: GhirasTheme.ink(context)),
               const SizedBox(height: 12),
               Text(_library.isEmpty ? 'مكتبتك خالية الآن' : 'لا توجد نتائج'),
               if (_library.isEmpty) ...[
@@ -1145,7 +1160,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   }
 
   Widget _episodeTile(LocalEpisode episode) => Card(
-    color: Colors.white,
+    color: GhirasTheme.tile(context),
     surfaceTintColor: Colors.transparent,
     margin: const EdgeInsets.only(bottom: 8),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
