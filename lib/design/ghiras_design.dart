@@ -111,8 +111,7 @@ class _CoverPainter extends CustomPainter {
 }
 
 class _BotanicalPainter extends CustomPainter {
-  const _BotanicalPainter({this.variant = 0});
-  final int variant;
+  const _BotanicalPainter();
   @override
   void paint(Canvas canvas, Size size) {
     final scale = math.min(size.width, size.height);
@@ -126,7 +125,7 @@ class _BotanicalPainter extends CustomPainter {
     }
     canvas.save();
     canvas.translate(size.width * .22, size.height * .92);
-    canvas.rotate(-.15 + variant * .10);
+    canvas.rotate(-.15);
     final stem = Path()..moveTo(0, 0)..quadraticBezierTo(scale * .22, -scale * .38, scale * .12, -scale * .83);
     canvas.drawPath(stem, paint);
     for (var i = 0; i < 4; i++) {
@@ -142,7 +141,7 @@ class _BotanicalPainter extends CustomPainter {
     canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _BotanicalPainter oldDelegate) => variant != oldDelegate.variant;
+  bool shouldRepaint(covariant _BotanicalPainter oldDelegate) => false;
 }
 
 class GhirasHero extends StatelessWidget {
