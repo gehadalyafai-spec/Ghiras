@@ -2,6 +2,7 @@ import { adminHtml } from './admin.mjs';
 import { parseRange, audioType, uploadAudio, MAX_UPLOAD_BYTES } from './audio_helpers.mjs';
 import { publicationIssues } from './editorial.mjs';
 import { readDirectory, directoryFilter, inspectStorage } from './catalog_directory.mjs';
+import { publicSearch } from './catalog_search.mjs';
 
 const visible = "e.status='published' AND e.rights_status='approved' AND length(trim(e.rights_reference))>0 AND e.reviewed=1 AND e.music_free=1 AND e.ads_free=1 AND e.audio_key IS NOT NULL AND e.duration_seconds>0";
 const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category";
@@ -166,6 +167,17 @@ export default {async fetch(request,env){
     if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     if(path.startsWith('/admin/api/'))return await admin(request,env,path);
     if(path==='/v1/health'&&request.method==='GET')return json({ok:true,version:1});
+    if(path==='/v1/facets'&&request.method==='GET'){
+      const joins=' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible;
+      const fields=[['categories','c.name'],['speakers','s.name'],['series','e.series_title']];
+      const data={};
+      for(const [key,column] of fields){
+        const {results}=await env.DB.prepare('SELECT DISTINCT '+column+' AS name'+joins+" AND "+column+" IS NOT NULL AND "+column+"<>'' ORDER BY name LIMIT 201").all();
+        data[key]=results.slice(0,200).map(row=>row.name);
+        data[key+'_truncated']=results.length>200;
+      }
+      return json(data);
+    }
     if(path==='/v1/episodes'&&request.method==='GET'){
       const page=Number(url.searchParams.get('page')||1);
       if(!Number.isInteger(page)||page<1||page>500)return error('invalid page',400);
@@ -178,12 +190,9 @@ export default {async fetch(request,env){
       for(const [column,value] of [['c.name',category],['s.name',speaker],['e.series_title',series]]){
         if(value){predicates.push(column+'=?');args.push(value);}
       }
-      // Search all eligible rows, not only the currently loaded client page.
-      // Exact Unicode substring matching; Arabic normalization is a later step.
-      if(q){
-        predicates.push("(instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(COALESCE(c.name,''),?)>0 OR instr(e.series_title,?)>0 OR instr(COALESCE(e.description,''),?)>0)");
-        args.push(q,q,q,q,q);
-      }
+      let search;
+      try{search=publicSearch(q);}catch{return error('invalid filter',400);}
+      if(search.sql){predicates.push(search.sql);args.push(...search.args);}
       const extra=predicates.length?' AND '+predicates.join(' AND '):'';
       const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+extra+' ORDER BY e.id DESC LIMIT 31 OFFSET ?').bind(...args,(page-1)*30).all();
       return json({items:results.slice(0,30).map(publicEpisode),next_page:results.length>30?page+1:null});

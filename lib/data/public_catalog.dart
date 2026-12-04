@@ -50,6 +50,40 @@ class CatalogPage {
   final int? nextPage;
 }
 
+class CatalogFilter {
+  const CatalogFilter({this.query = '', this.category, this.speaker, this.series});
+  final String query;
+  final String? category, speaker, series;
+  bool get isEmpty => query.trim().isEmpty && category == null && speaker == null && series == null;
+  Map<String, String> get parameters => {
+    if (query.trim().isNotEmpty) 'q': query.trim(),
+    if (category != null) 'category': category!,
+    if (speaker != null) 'speaker': speaker!,
+    if (series != null) 'series': series!,
+  };
+  bool matches(PublicEpisode episode) => episode.matches(query) &&
+      (category == null || category == episode.category) &&
+      (speaker == null || speaker == episode.speaker) &&
+      (series == null || series == episode.series);
+}
+
+class CatalogFacets {
+  const CatalogFacets({this.categories = const [], this.speakers = const [],
+    this.series = const [], this.truncated = false});
+  final List<String> categories, speakers, series;
+  final bool truncated;
+  factory CatalogFacets.fromJson(Map<String, dynamic> data) {
+    List<String> values(String key) {
+      final raw = data[key];
+      if (raw is! List) return [];
+      return raw.whereType<String>().where((s) => s.isNotEmpty).take(200).toSet().toList();
+    }
+    return CatalogFacets(categories: values('categories'), speakers: values('speakers'),
+      series: values('series'), truncated: ['categories', 'speakers', 'series']
+        .any((key) => data['${key}_truncated'] == true));
+  }
+}
+
 class PublicCatalog {
   PublicCatalog(this.origin, {bool allowDebugLoopback = false}) {
     final loopback = kDebugMode && allowDebugLoopback && origin.scheme == 'http' &&
@@ -118,11 +152,31 @@ class PublicCatalog {
     }
   }
 
-  Future<CatalogPage> fetchPage(int page) async {
+  Future<CatalogFacets> fetchFacets() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final request = await client.getUrl(origin.resolve('/v1/facets')).timeout(const Duration(seconds: 10));
+      request.followRedirects = false;
+      final response = await request.close().timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw HttpException('Facets HTTP ${response.statusCode}');
+      final bytes = <int>[];
+      await for (final chunk in response.timeout(const Duration(seconds: 10))) {
+        bytes.addAll(chunk);
+        if (bytes.length > 256 * 1024) throw const FormatException('Facets response too large');
+      }
+      final data = jsonDecode(utf8.decode(bytes));
+      if (data is! Map<String, dynamic>) throw const FormatException('Invalid facets');
+      return CatalogFacets.fromJson(data);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<CatalogPage> fetchPage(int page, {CatalogFilter filter = const CatalogFilter()}) async {
     if (page < 1 || page > 500) throw ArgumentError.value(page);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
-      final uri = origin.resolve('/v1/episodes').replace(queryParameters: {'page': '$page'});
+      final uri = origin.resolve('/v1/episodes').replace(queryParameters: {'page': '$page', ...filter.parameters});
       final request = await client.getUrl(uri).timeout(const Duration(seconds: 10));
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');

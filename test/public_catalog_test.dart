@@ -38,6 +38,21 @@ void main() {
     expect(episode.matches('احمد القلب'), isTrue);
     expect(episode.matches('غير موجود'), isFalse);
   });
+  test('catalog query parameters and offline filtering', () {
+    const filter = CatalogFilter(query: ' احمد ', category: 'مجالس العلم');
+    expect(filter.parameters, {'q': 'احمد', 'category': 'مجالس العلم'});
+    expect(filter.isEmpty, isFalse);
+    final episode = PublicEpisode.fromJson({
+      'id': 'one', 'title': 'درس', 'speaker': 'أحمد', 'category': 'مجالس العلم', 'duration_seconds': 120,
+    }, Uri.parse('https://catalog.example'));
+    expect(filter.matches(episode), isTrue);
+    expect(const CatalogFilter().isEmpty, isTrue);
+    final facets = CatalogFacets.fromJson({
+      'categories': ['مجالس العلم', 'مجالس العلم', 1], 'speakers_truncated': true,
+    });
+    expect(facets.categories, ['مجالس العلم']);
+    expect(facets.truncated, isTrue);
+  });
   test('unsafe IDs and non-HTTPS origins rejected', () {
     expect(() => PublicCatalog(Uri.parse('http://catalog.example')), throwsFormatException);
     expect(() => PublicCatalog(Uri.parse('https://user:pass@catalog.example')), throwsFormatException);

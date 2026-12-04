@@ -49,7 +49,7 @@ test('public search binds filters and retains publication visibility checks',asy
     assert.match(sql,/rights_status='approved'/);
     assert.ok(!sql.includes(query));
     assert.match(sql,/c.name=\?/);
-    return {bind(...args){assert.deepEqual(args,['مجالس العلم',query,query,query,query,query,30]);return {all:async()=>({results:[]})}}};
+    return {bind(...args){assert.deepEqual(args,['مجالس العلم',"test'",'or','1=1',30]);return {all:async()=>({results:[]})}}};
   }}};
   const url=new URL('https://example.test/v1/episodes');
   url.search=new URLSearchParams({q:query,category:'مجالس العلم',page:'2'});
