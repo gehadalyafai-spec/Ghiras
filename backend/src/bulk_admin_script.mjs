@@ -25,7 +25,7 @@ function renderBulk(){
   for(const row of bulkRows){
     const article=document.createElement('article'),body=document.createElement('div'),name=document.createElement('strong'),info=document.createElement('p');
     body.className='summary';name.textContent=row.file.name;info.textContent=row.status+(row.key?' · تم رفع الملف':'');
-    body.append(name,info);
+    body.append(name,info);const identity=document.createElement('small');identity.textContent=row.id;identity.dir='ltr';body.append(identity);
     if(!row.invalid&&!row.saved){
       const fields=document.createElement('div');fields.className='fields';
       for(const [key,label,type] of [['title','العنوان','text'],['duration','المدة بالثواني','number']]){
@@ -52,7 +52,7 @@ function updateBulkControls(){
 byId('bulkFiles').onchange=()=>{
   const files=Array.from(byId('bulkFiles').files);
   byId('bulkFiles').value='';
-  if(!files.length)return;
+  if(!files.length||busy)return;
   if(bulkRows.length){bulkReport('أفرغ القائمة أولًا أو أكمل الدفعة الحالية.');return;}
   if(files.length>bulkHelpers.maxFiles){bulkReport('اختر 20 ملفًا أو أقل في الدفعة الواحدة.');return;}
   perform(async()=>{
@@ -91,6 +91,7 @@ function uploadBulkFile(row){
   });
 }
 byId('bulkStart').onclick=()=>{
+  if(busy)return;
   if(!token.value.trim()){bulkReport('أدخل مفتاح الإدارة واتصل أولًا.');return;}
   const common={speaker:byId('bulkSpeaker').value.trim(),category:byId('bulkCategory').value,series:byId('bulkSeries').value.trim()};
   bulkStop=false;byId('bulkPanel').classList.add('bulk-running');
@@ -118,6 +119,7 @@ byId('bulkStart').onclick=()=>{
 };
 byId('bulkStop').onclick=()=>{bulkStop=true;bulkReport('سيتم التوقف بعد انتهاء الملف الحالي.');};
 byId('bulkClear').onclick=()=>{
+  if(busy)return;
   if(bulkRows.some(row=>!row.saved&&row.key)&&!confirm('توجد ملفات مرفوعة بلا مسودة مؤكدة. إفراغ القائمة لا يحذفها من التخزين. متابعة؟'))return;
   bulkRows=[];renderBulk();updateBulkControls();bulkReport('القائمة فارغة.');
 };
