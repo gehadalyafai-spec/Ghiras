@@ -3,6 +3,7 @@ import 'package:animations/animations.dart';
 import 'design/ghiras_design.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -37,7 +38,7 @@ class GhirasApp extends StatelessWidget {
         pageTransitionsTheme: PageTransitionsTheme(builders: {
           TargetPlatform.android: const FadeThroughPageTransitionsBuilder(),
           TargetPlatform.windows: const FadeThroughPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: cupertino.CupertinoPageTransitionsBuilder(),
         }),
         navigationBarTheme: NavigationBarThemeData(
           backgroundColor: _paper,
