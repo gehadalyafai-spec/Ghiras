@@ -1,15 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'arabic_search.dart';
 import 'library_store.dart';
 
 class PublicEpisode {
   const PublicEpisode({required this.id, required this.title, required this.speaker,
     required this.description, required this.durationSeconds, required this.audioUri,
-    required this.downloadAllowed});
-  final String id, title, speaker, description;
-  final int durationSeconds;
+    required this.downloadAllowed, this.category = '', this.series = '', this.seriesNumber = 0});
+  final String id, title, speaker, description, category, series;
+  final int durationSeconds, seriesNumber;
   final Uri audioUri;
   final bool downloadAllowed;
+
+  bool matches(String query) {
+    final normalized = normalizeArabicSearch(query);
+    final text = normalizeArabicSearch([title, speaker, category, series, description].join(' '));
+    return normalized.isEmpty || normalized.split(' ').every(text.contains);
+  }
 
   factory PublicEpisode.fromJson(Map<String, dynamic> row, Uri origin) {
     final id = row['id'];
@@ -23,7 +31,10 @@ class PublicEpisode {
       speaker: row['speaker'] is String ? row['speaker'] as String : '',
       description: row['description'] is String ? row['description'] as String : '',
       durationSeconds: duration, audioUri: origin.resolve('/v1/audio/$id'),
-      downloadAllowed: row['download_allowed'] == true);
+      downloadAllowed: row['download_allowed'] == true,
+      category: row['category'] is String ? row['category'] as String : '',
+      series: row['series_title'] is String ? row['series_title'] as String : '',
+      seriesNumber: row['series_number'] is int && (row['series_number'] as int) >= 1 && (row['series_number'] as int) <= 9999 ? row['series_number'] as int : 0);
   }
 }
 
@@ -34,14 +45,18 @@ class CatalogPage {
 }
 
 class PublicCatalog {
-  PublicCatalog(this.origin) {
-    if (origin.scheme != 'https' || origin.host.isEmpty || origin.userInfo.isNotEmpty ||
+  PublicCatalog(this.origin, {bool allowDebugLoopback = false}) {
+    final loopback = kDebugMode && allowDebugLoopback && origin.scheme == 'http' &&
+        origin.host == '127.0.0.1' && origin.port == 8787;
+    if ((!loopback && origin.scheme != 'https') || origin.host.isEmpty || origin.userInfo.isNotEmpty ||
         origin.hasQuery || origin.hasFragment || (origin.path.isNotEmpty && origin.path != '/')) {
       throw const FormatException('A trusted HTTPS origin is required');
     }
   }
   final Uri origin;
   static const configuredUrl = String.fromEnvironment('GHIRAS_CATALOG_URL');
+  static const debugLoopback = kDebugMode && bool.fromEnvironment('GHIRAS_LOCAL_CATALOG');
+  bool get isLocalDevelopment => origin.scheme == 'http';
 
   static const maxDownloadBytes = 250 * 1024 * 1024;
 
@@ -90,7 +105,8 @@ class PublicCatalog {
       }
       onProgress(length > 0 ? 0.0 : null);
       final saved = await store.importStream(episode.title, checkedStream(), extension);
-      return saved.asDownload(speaker: episode.speaker, key: downloadKey(episode));
+      return saved.withDetails(title: episode.title, speaker: episode.speaker, category: episode.category,
+        series: episode.series, seriesNumber: episode.seriesNumber).asDownload(speaker: episode.speaker, key: downloadKey(episode));
     } finally {
       client.close(force: true);
     }

@@ -194,7 +194,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     }
     PublicCatalog catalog;
     try {
-      catalog = PublicCatalog(Uri.parse(PublicCatalog.configuredUrl));
+      catalog = PublicCatalog(Uri.parse(PublicCatalog.configuredUrl), allowDebugLoopback: PublicCatalog.debugLoopback);
     } catch (_) {
       _message('عنوان المكتبة العامة غير صالح.');
       return;
@@ -214,7 +214,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       }
     }
     await _open(LocalEpisode(selected.title, selected.audioUri.toString(),
-      'remote:${selected.id}', speaker: selected.speaker), atMs: 0);
+      'remote:${selected.id}', speaker: selected.speaker, category: selected.category,
+      series: selected.series, seriesNumber: selected.seriesNumber), atMs: 0);
   }
 
   Future<void> _downloadPublic(PublicCatalog catalog, PublicEpisode episode, void Function(double?) progress) async {

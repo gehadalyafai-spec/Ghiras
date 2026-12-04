@@ -21,6 +21,23 @@ void main() {
     expect(PublicCatalog.extensionForMime('audio/mp4'), 'm4a');
     expect(PublicCatalog.extensionForMime('text/html'), isNull);
   });
+  test('local HTTP requires explicit debug-only loopback permission', () {
+    expect(() => PublicCatalog(Uri.parse('http://127.0.0.1:8787')), throwsFormatException);
+    expect(PublicCatalog(Uri.parse('http://127.0.0.1:8787'), allowDebugLoopback: true).isLocalDevelopment, isTrue);
+    expect(() => PublicCatalog(Uri.parse('http://192.168.1.1:8787'), allowDebugLoopback: true), throwsFormatException);
+    expect(() => PublicCatalog(Uri.parse('http://127.0.0.1:8080'), allowDebugLoopback: true), throwsFormatException);
+  });
+  test('public metadata and Arabic search are backward compatible', () {
+    final episode = PublicEpisode.fromJson({
+      'id': 'lesson-1', 'title': 'الصبر', 'duration_seconds': 240, 'speaker': 'أحمد',
+      'category': 'مجالس العلم', 'series_title': 'زاد القلب', 'series_number': 2,
+    }, Uri.parse('https://catalog.example'));
+    expect(episode.category, 'مجالس العلم');
+    expect(episode.series, 'زاد القلب');
+    expect(episode.seriesNumber, 2);
+    expect(episode.matches('احمد القلب'), isTrue);
+    expect(episode.matches('غير موجود'), isFalse);
+  });
   test('unsafe IDs and non-HTTPS origins rejected', () {
     expect(() => PublicCatalog(Uri.parse('http://catalog.example')), throwsFormatException);
     expect(() => PublicCatalog(Uri.parse('https://user:pass@catalog.example')), throwsFormatException);

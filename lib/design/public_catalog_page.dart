@@ -18,6 +18,11 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   String? _error;
   String? _downloading;
   double? _progress;
+  String _query = '';
+  String? _category, _speaker, _series;
+
+  List<String> _values(String Function(PublicEpisode) field) =>
+      (_items.map(field).where((value) => value.isNotEmpty).toSet().toList()..sort());
 
   Future<void> _download(PublicEpisode item) async {
     if (_downloading != null) return;
@@ -48,22 +53,44 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       final result = await widget.catalog.fetchPage(page);
       if (!mounted) return;
       setState(() {
-        if (reset) _items.clear();
+        if (reset) {
+          _items.clear();
+          _category = null;
+          _speaker = null;
+          _series = null;
+        }
         final existing = _items.map((e) => e.id).toSet();
         _items.addAll(result.items.where((e) => existing.add(e.id)));
         _next = result.nextPage;
       });
     } catch (error) {
       debugPrint('[Ghiras/catalog] $error');
-      if (mounted) setState(() => _error = 'تعذر الاتصال بالمكتبة. تحقق من الإنترنت وأعد المحاولة.');
+      if (mounted) setState(() => _error = widget.catalog.isLocalDevelopment
+        ? 'تعذر الاتصال بالخادم المحلي. تأكد من تشغيله وتوصيل USB ثم أعد المحاولة.'
+        : 'تعذر الاتصال بالمكتبة. تحقق من الإنترنت وأعد المحاولة.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
   String _duration(int seconds) => seconds < 60 ? '$seconds ثانية' : '${seconds ~/ 60} دقيقة';
 
+  Widget _filter(String label, String? value, List<String> values, ValueChanged<String?> onChanged) =>
+    DropdownButtonFormField<String>(
+      key: ValueKey((label, value)),
+      initialValue: value ?? '', isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [const DropdownMenuItem(value: '', child: Text('الكل')),
+        for (final item in values) DropdownMenuItem(value: item, child: Text(item, overflow: TextOverflow.ellipsis))],
+      onChanged: _downloading != null ? null : (item) => onChanged(item == '' ? null : item),
+    );
+
   @override
-  Widget build(BuildContext context) => PopScope(canPop: _downloading == null, child: Scaffold(
+  Widget build(BuildContext context) {
+    final visible = _items.where((item) => item.matches(_query) &&
+      (_category == null || item.category == _category) &&
+      (_speaker == null || item.speaker == _speaker) &&
+      (_series == null || item.series == _series)).toList();
+    return PopScope(canPop: _downloading == null, child: Scaffold(
     appBar: AppBar(title: const Text('مكتبة غراس العامة'), actions: [
       IconButton(tooltip: 'تحديث', onPressed: _loading || _downloading != null ? null : () => _load(reset: true), icon: const Icon(Icons.refresh)),
     ]),
@@ -72,7 +99,18 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       children: [
         const Text('مجالس مختارة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        const Text('صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
+        Text(widget.catalog.isLocalDevelopment ? 'وضع اختبار محلي عبر USB — لا توجد خدمة سحابية متصلة.' : 'صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
+        const SizedBox(height: 12),
+        TextField(onChanged: (value) => setState(() => _query = value), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'بحث في الصوتيات المحمّلة في القائمة')),
+        if (_items.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _filter('المجال', _category, _values((item) => item.category), (value) => setState(() => _category = value)),
+          const SizedBox(height: 8),
+          _filter('المتحدث', _speaker, _values((item) => item.speaker), (value) => setState(() => _speaker = value)),
+          const SizedBox(height: 8),
+          _filter('السلسلة', _series, _values((item) => item.series), (value) => setState(() => _series = value)),
+          if (_next != null) const Text('البحث والتصفية في الصفحات المسترجعة؛ اضغط عرض المزيد لتوسيع النتائج.'),
+        ],
         const SizedBox(height: 16),
         if (_loading) const LinearProgressIndicator(),
         if (_downloading != null) ...[
@@ -85,11 +123,12 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         ],
         if (!_loading && _error == null && _items.isEmpty)
           const Padding(padding: EdgeInsets.all(24), child: Text('لا توجد صوتيات منشورة حتى الآن.')),
-        for (final item in _items)
+        if (!_loading && _items.isNotEmpty && visible.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد نتائج مطابقة في القائمة الحالية.')),
+        for (final item in visible)
           Card(elevation: 0, child: ListTile(
-            leading: SizedBox(width: 46, height: 46, child: GhirasArtwork(seed: item.id)),
+            leading: SizedBox(width: 46, height: 46, child: GhirasArtwork(seed: item.id, category: item.category)),
             title: Text(item.title),
-            subtitle: Text([if (item.speaker.isNotEmpty) item.speaker, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
+            subtitle: Text([if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (widget.isDownloaded(item)) const Icon(Icons.download_done, semanticLabel: 'تم التنزيل')
               else if (item.downloadAllowed) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
@@ -101,5 +140,6 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           OutlinedButton(onPressed: _downloading != null ? null : () => _load(), child: const Text('عرض المزيد')),
       ],
     )),
-  ));
+    ));
+  }
 }

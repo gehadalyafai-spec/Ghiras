@@ -54,7 +54,7 @@ if ($oldName -ne $activityName) {
     if ($code -notmatch $stock) { throw 'MainActivity is customized; no files changed. Configure its superclass manually.' }
     Set-AndroidAttr $launcher 'name' $activityName
 }
-foreach ($permission in @('android.permission.WAKE_LOCK','android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK')) {
+foreach ($permission in @('android.permission.INTERNET','android.permission.WAKE_LOCK','android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK')) {
     if ($null -eq (Find-Named $manifest 'uses-permission' $permission)) {
         $element = $doc.CreateElement('uses-permission')
         Set-AndroidAttr $element 'name' $permission
