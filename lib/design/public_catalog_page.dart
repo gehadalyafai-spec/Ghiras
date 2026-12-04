@@ -65,9 +65,11 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       });
     } catch (error) {
       debugPrint('[Ghiras/catalog] $error');
-      if (mounted) setState(() => _error = widget.catalog.isLocalDevelopment
-        ? 'تعذر الاتصال بالخادم المحلي. تأكد من تشغيله وتوصيل USB ثم أعد المحاولة.'
-        : 'تعذر الاتصال بالمكتبة. تحقق من الإنترنت وأعد المحاولة.');
+      if (mounted) {
+        setState(() => _error = widget.catalog.isLocalDevelopment
+          ? 'تعذر الاتصال بالخادم المحلي. تأكد من تشغيله وتوصيل USB ثم أعد المحاولة.'
+          : 'تعذر الاتصال بالمكتبة. تحقق من الإنترنت وأعد المحاولة.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
