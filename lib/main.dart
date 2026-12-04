@@ -291,7 +291,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       debugPrint('[Ghiras/audio] loading local source');
       final total = await active.setFilePath(episode.path).timeout(_loadLimit);
       final saved = atMs ?? _positions[episode.id] ?? 0;
-      if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
+      if (atMs != null) {
+        final target = total == null ? atMs : atMs.clamp(0, total.inMilliseconds).toInt();
+        await active.seek(Duration(milliseconds: target)).timeout(_loadLimit);
+      } else if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
         await active.seek(Duration(milliseconds: saved)).timeout(_loadLimit);
       } else {
         _positions.remove(episode.id);
@@ -382,6 +385,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final note = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: const Text('احفظ فائدة'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${episode.title} · ${_PlayerPanel._time(Duration(milliseconds: position))}'),
@@ -707,7 +711,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             color: const Color(0xFFE6EAE0),
             elevation: 0,
             child: ListTile(
-              leading: const Icon(Icons.bookmark_outline, color: _pine),
+              leading: const Icon(Icons.bookmark_border, color: _pine),
               title: const Text('دفتر الفوائد', style: TextStyle(fontWeight: FontWeight.bold, color: _pine)),
               subtitle: Text('${_notes.length} فائدة محفوظة'),
               trailing: const Icon(Icons.chevron_left),

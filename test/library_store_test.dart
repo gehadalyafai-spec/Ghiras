@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghiras/data/library_store.dart';
 
@@ -14,6 +15,10 @@ void main() {
       await original.delete();
       expect(await File(e.path).readAsBytes(), [1, 2, 3, 4]);
       await store.save(LibrarySnapshot(episodes: [e], favorites: {e.id}, positions: {e.id: 12345}, recent: [e.id]));
+      final index = File('${root.path}${Platform.pathSeparator}ghiras-library${Platform.pathSeparator}library.json');
+      final oldCatalog = jsonDecode(await index.readAsString()) as Map<String, dynamic>;
+      oldCatalog.remove('notes');
+      await index.writeAsString(jsonEncode(oldCatalog));
       final restored = await DiskLibraryStore(root: root).load();
       expect(restored.episodes.single.title, 'اختبار');
       expect(restored.favorites, {e.id});
