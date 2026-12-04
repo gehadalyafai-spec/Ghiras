@@ -1,5 +1,6 @@
 import { adminHtml } from './admin.mjs';
-import { parseRange, audioType, uploadAudio } from './audio_helpers.mjs';
+import { parseRange, audioType, uploadAudio, MAX_UPLOAD_BYTES } from './audio_helpers.mjs';
+import { publicationIssues } from './editorial.mjs';
 
 const visible = "e.status='published' AND e.rights_status='approved' AND length(trim(e.rights_reference))>0 AND e.reviewed=1 AND e.music_free=1 AND e.ads_free=1 AND e.audio_key IS NOT NULL AND e.duration_seconds>0";
 const publicFields = "e.id,e.title,e.description,e.duration_seconds,e.download_allowed,s.name AS speaker,e.series_title,e.series_number,c.name AS category";
@@ -57,6 +58,17 @@ async function admin(request,env,path) {
   if(!await authorized(request,env))return error('unauthorized',401);
   const upload=/^\/admin\/api\/upload\/(mp3|m4a|aac|wav|flac)$/.exec(path);
   if(upload&&request.method==='PUT') return await uploadAudio(request,env,upload[1]);
+  const preview=/^\/admin\/api\/preview\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+  if(preview&&request.method==='GET'){
+    const row=await env.DB.prepare('SELECT audio_key FROM episodes WHERE id=?').bind(preview[1]).first();
+    if(!row||!audioPattern.test(row.audio_key||''))return error('audio missing',404);
+    const head=await env.AUDIO.head(row.audio_key);
+    if(!head||head.size<1)return error('audio missing',404);
+    if(head.size>MAX_UPLOAD_BYTES)return error('preview too large',413);
+    const object=await env.AUDIO.get(row.audio_key);
+    if(!object)return error('audio missing',404);
+    return new Response(object.body,{headers:{'Content-Type':audioType(row.audio_key),'Content-Length':String(head.size),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+  }
   if(path==='/admin/api/overview'&&request.method==='GET'){
     const counts=await env.DB.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(status='draft'),0) AS drafts,COALESCE(SUM(status='published'),0) AS published,COALESCE(SUM(status='withdrawn'),0) AS withdrawn,COALESCE(SUM(status='draft' AND (rights_status<>'approved' OR reviewed<>1 OR music_free<>1 OR ads_free<>1 OR COALESCE(trim(rights_reference),'')='')),0) AS pending FROM episodes").first();
     const {results}=await env.DB.prepare('SELECT id,name FROM categories ORDER BY name').all();
@@ -67,7 +79,7 @@ async function admin(request,env,path) {
     const page=Number(params.get('page')||1), status=params.get('status')||'', q=(params.get('q')||'').trim();
     if(!Number.isInteger(page)||page<1||page>500||q.length>120||!['','draft','published','withdrawn'].includes(status))return error('invalid filter',400);
     const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0) ORDER BY e.id DESC LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,(page-1)*30).all();
-    return json({items:results.slice(0,30),next_page:results.length>30?page+1:null});
+    return json({items:results.slice(0,30).map(row=>({...row,publish_issues:publicationIssues(row)})),next_page:results.length>30?page+1:null});
   }
   if(path==='/admin/api/draft'&&request.method==='POST'){
     let data;
@@ -119,7 +131,8 @@ async function admin(request,env,path) {
     const row=await env.DB.prepare("SELECT * FROM episodes WHERE id=? AND status='draft'").bind(id).first();
     if(!row)return error('draft not found',404);
     if(row.revision!==revision)return error('draft changed; reload',409);
-    if(row.rights_status!=='approved'||!row.rights_reference?.trim()||row.music_free!==1||row.ads_free!==1||row.reviewed!==1||!row.audio_key||!row.duration_seconds)return error('review and rights required',409);
+    const missing=publicationIssues(row);
+    if(missing.length)return json({error:'review and rights required',missing},409);
     const object=await env.AUDIO.head(row.audio_key);
     if(!object||object.size===0)return error('audio missing',409);
     const r=await env.DB.prepare("UPDATE episodes SET status='published',revision=? WHERE id=? AND revision=? AND status='draft' AND audio_key=? AND rights_reference=? AND rights_status='approved' AND reviewed=1 AND music_free=1 AND ads_free=1 AND duration_seconds>0").bind(crypto.randomUUID(),id,row.revision,row.audio_key,row.rights_reference).run();
@@ -130,7 +143,7 @@ async function admin(request,env,path) {
 export default {async fetch(request,env){
   try{
     const url=new URL(request.url),path=url.pathname;
-    if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
+    if(path==='/admin'&&request.method==='GET')return new Response(adminHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}});
     if(path.startsWith('/admin/api/'))return await admin(request,env,path);
     if(path==='/v1/health'&&request.method==='GET')return json({ok:true,version:1});
     if(path==='/v1/episodes'&&request.method==='GET'){

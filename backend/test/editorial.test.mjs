@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {publicationIssues} from '../src/editorial.mjs';
+import worker from '../src/worker.mjs';
+
+const ready={rights_status:'approved',rights_reference:'documented permission',music_free:1,ads_free:1,reviewed:1,audio_key:'audio/example.mp3',duration_seconds:240};
+test('publish requires documented rights and review; download permission is optional',()=>{
+  assert.deepEqual(publicationIssues({...ready,download_allowed:0}),[]);
+  assert.deepEqual(publicationIssues({...ready,rights_reference:' ',reviewed:0,ads_free:0}),['rights_reference','ads_review','content_review']);
+});
+test('private preview rejects unauthorized requests before storage access',async()=>{
+  const r=await worker.fetch(new Request('https://example.test/admin/api/preview/one'),{});
+  assert.equal(r.status,401);
+});
+test('authenticated preview returns private audio without exposing its storage key',async()=>{
+  const secret='a'.repeat(64);
+  const env={ADMIN_TOKEN:secret,DB:{prepare(){return {bind(id){assert.equal(id,'one');return {first:async()=>({audio_key:'audio/example.mp3'})}}}}},AUDIO:{head:async()=>({size:3}),get:async()=>({body:new Uint8Array([1,2,3])})}};
+  const r=await worker.fetch(new Request('https://example.test/admin/api/preview/one',{headers:{Authorization:'Bearer '+secret}}),env);
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('Cache-Control'),'no-store');
+  assert.equal(r.headers.get('Content-Type'),'audio/mpeg');
+  assert.deepEqual([...new Uint8Array(await r.arrayBuffer())],[1,2,3]);
+});
+test('admin HTML permits only blob audio playback and contains preview controls',async()=>{
+  const r=await worker.fetch(new Request('https://example.test/admin'),{});
+  assert.match(r.headers.get('Content-Security-Policy'),/media-src blob:/);
+  const html=await r.text();
+  assert.ok(html.includes('id="previewAudio"'));
+  assert.ok(html.includes('id="formMessage"'));
+});
