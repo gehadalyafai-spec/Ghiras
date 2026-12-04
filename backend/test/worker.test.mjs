@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{parseRange} from '../src/worker.mjs';
+import worker from '../src/worker.mjs';
+import {parseRange} from '../src/audio_helpers.mjs';
 
 test('range parsing handles seeking and rejects invalid requests',()=>{
   assert.deepEqual(parseRange('bytes=10-19',100),{offset:10,length:10});
@@ -24,4 +25,9 @@ test('public catalog strips internal rights and storage metadata',async()=>{
 test('download endpoint refuses non-downloadable episodes',async()=>{
   const env={DB:{prepare(){return{bind(){return{first:async()=>({download_allowed:0})}}}}}};
   assert.equal((await worker.fetch(new Request('https://example.test/v1/download/one'),env)).status,404);
+});
+
+test('worker entrypoint exports only the default handler',async()=>{
+  const entry=await import('../src/worker.mjs');
+  assert.deepEqual(Object.keys(entry),['default']);
 });

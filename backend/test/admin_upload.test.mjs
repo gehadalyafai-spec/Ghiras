@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{uploadAudio,MAX_UPLOAD_BYTES} from '../src/worker.mjs';
+import worker from '../src/worker.mjs';
+import {uploadAudio,MAX_UPLOAD_BYTES} from '../src/audio_helpers.mjs';
 
 test('upload route rejects requests without administrator authorization',async()=>{
   const result=await worker.fetch(new Request('https://example.test/admin/api/upload/mp3',{method:'PUT',body:'a'}),{});
