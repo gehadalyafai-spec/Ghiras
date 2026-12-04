@@ -2,7 +2,7 @@ import { adminHtml } from './admin.mjs';
 import { parseRange, audioType, uploadAudio, MAX_UPLOAD_BYTES } from './audio_helpers.mjs';
 import { publicationIssues } from './editorial.mjs';
 import { readDirectory, directoryFilter, inspectStorage } from './catalog_directory.mjs';
-import { publicSearch } from './catalog_search.mjs';
+import { indexedPublicSearch } from './catalog_search.mjs';
 import { publicDirectory, selectedEpisodes, setFeatured } from './public_discovery.mjs';
 import { validCoverKey, uploadCover, serveCover } from './cover_helpers.mjs';
 import { multipartAudio } from './multipart_audio.mjs';
@@ -85,6 +85,12 @@ async function admin(request,env,path) {
     if(!object)return error('audio missing',404);
     return new Response(object.body,{headers:{'Content-Type':audioType(row.audio_key),'Content-Length':String(head.size),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }
+  const priority=/^\/admin\/api\/feature-priority\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
+  if(priority&&request.method==='POST'){
+    let value;try{const v=await body(request);value=v.priority;if(!Number.isInteger(value)||value<0||value>100)throw Error();}catch{return error('invalid priority',400);}
+    const result=await env.DB.prepare('UPDATE featured_episodes SET priority=? WHERE episode_id=?').bind(value,priority[1]).run();
+    return result.meta.changes===1?json({ok:true}):error('not found',404);
+  }
   const feature=/^\/admin\/api\/featured\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
   if(feature&&request.method==='POST'){
     let enabled;
@@ -119,7 +125,7 @@ async function admin(request,env,path) {
     if(!Number.isInteger(page)||page<1||page>500||q.length>120||!['','draft','published','withdrawn'].includes(status))return error('invalid filter',400);
     let group;
     try{group=directoryFilter(params.get('group')||'',params.get('group_id')||'',params.get('group_series')||'');}catch{return error('invalid group',400);}
-    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category,EXISTS(SELECT 1 FROM featured_episodes f WHERE f.episode_id=e.id) AS featured FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+(params.get('group')==='series'?" ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id":" ORDER BY e.id DESC")+" LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
+    const {results}=await env.DB.prepare("SELECT e.*,s.name AS speaker,c.name AS category,EXISTS(SELECT 1 FROM featured_episodes f WHERE f.episode_id=e.id) AS featured,COALESCE((SELECT priority FROM featured_episodes f WHERE f.episode_id=e.id),0) AS feature_priority FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE (?='' OR e.status=?) AND (?='' OR instr(e.title,?)>0 OR instr(COALESCE(s.name,''),?)>0 OR instr(e.series_title,?)>0)"+group.sql+(params.get('group')==='series'?" ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id":" ORDER BY e.id DESC")+" LIMIT 31 OFFSET ?").bind(status,status,q,q,q,q,...group.args,(page-1)*30).all();
     return json({items:results.slice(0,30).map(row=>({...row,publish_issues:publicationIssues(row)})),next_page:results.length>30?page+1:null});
   }
   if(path==='/admin/api/draft'&&request.method==='POST'){
@@ -226,7 +232,7 @@ export default {async fetch(request,env){
       }
       if(url.searchParams.has('speaker')&&!speaker){predicates.push("COALESCE(s.name,'')=''");}
       let search;
-      try{search=publicSearch(q);}catch{return error('invalid filter',400);}
+      try{search=indexedPublicSearch(q);}catch{return error('invalid filter',400);}
       if(search.sql){predicates.push(search.sql);args.push(...search.args);}
       const extra=predicates.length?' AND '+predicates.join(' AND '):'';
       const {results}=await env.DB.prepare('SELECT '+publicFields+' FROM episodes e LEFT JOIN speakers s ON e.speaker_id=s.id LEFT JOIN categories c ON e.category_id=c.id WHERE '+visible+extra+(series?' ORDER BY CASE WHEN e.series_number=0 THEN 10000 ELSE e.series_number END,e.title,e.id':' ORDER BY e.id DESC')+' LIMIT 31 OFFSET ?').bind(...args,(page-1)*30).all();

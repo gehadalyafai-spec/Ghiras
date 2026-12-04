@@ -11,7 +11,7 @@ export async function publicDirectory(db,kind,page,visible){
   return {items:results.slice(0,30),next_page:results.length>30&&page<500?page+1:null};
 }
 export async function selectedEpisodes(db,visible,publicFields){
-  const {results}=await db.prepare("SELECT "+publicFields+joins+" JOIN featured_episodes f ON f.episode_id=e.id WHERE "+visible+" ORDER BY f.selected_at DESC,e.id LIMIT 12").all();
+  const {results}=await db.prepare("SELECT "+publicFields+joins+" JOIN featured_episodes f ON f.episode_id=e.id WHERE "+visible+" ORDER BY f.priority DESC,f.selected_at DESC,e.id LIMIT 12").all();
   return results;
 }
 // Never changes publication status or rights. A single SQLite write enforces the cap.
