@@ -1,6 +1,5 @@
-// Pure queue helpers used by the administrative browser script.
-// The function's source is embedded in the admin page; no external script or dependency.
-export function createBulkQueueHelpers() {
+// Static browser source: never serialize a bundled server function with toString().
+export const bulkHelperScript = String.raw`function createBulkQueueHelpers() {
   const types={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',flac:'audio/flac'};
   const maxFiles=20, maxBytes=25*1024*1024;
   function inspectFile(file) {
@@ -23,3 +22,4 @@ export function createBulkQueueHelpers() {
   }
   return {inspectFile,draftPayload,maxFiles,maxBytes};
 }
+`;

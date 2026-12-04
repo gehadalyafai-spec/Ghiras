@@ -25,14 +25,16 @@ function renderBulk(){
   for(const row of bulkRows){
     const article=document.createElement('article'),body=document.createElement('div'),name=document.createElement('strong'),info=document.createElement('p');
     body.className='summary';name.textContent=row.file.name;info.textContent=row.status+(row.key?' · تم رفع الملف':'');
-    body.append(name,info);const identity=document.createElement('small');identity.textContent=row.id;identity.dir='ltr';body.append(identity);
+    body.append(name,info);
     if(!row.invalid&&!row.saved){
       const fields=document.createElement('div');fields.className='fields';
-      for(const [key,label,type] of [['title','العنوان','text'],['duration','المدة بالثواني','number']]){
+      for(const [key,label,type] of [['title','العنوان','text'],['duration','المدة (ساعات:دقائق:ثوانٍ)','clock']]){
         const wrapper=document.createElement('label'),input=document.createElement('input');
-        wrapper.textContent=label;input.type=type;input.value=row[key];input.disabled=busy;
-        if(type==='number'){input.min='1';input.max='86400';input.step='1';}else input.maxLength=200;
-        input.oninput=()=>row[key]=input.value;
+        wrapper.textContent=label;input.type='text';input.value=type==='clock'?(row.durationText??formatDuration(Number(row.duration))):row[key];input.disabled=busy;
+        if(type==='clock'){
+          input.dir='ltr';input.placeholder='01:03:28';input.maxLength=8;
+          input.oninput=()=>{row.durationText=input.value;const match=/^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(input.value.trim());const n=match?Number(match[1])*3600+Number(match[2])*60+Number(match[3]):0;row.duration=n>=1&&n<=86400?String(n):'';};
+        }else{input.maxLength=200;input.oninput=()=>row[key]=input.value;}
         wrapper.append(input);fields.append(wrapper);
       }
       body.append(fields);

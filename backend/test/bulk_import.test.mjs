@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBulkQueueHelpers} from '../src/bulk_import.mjs';
-const helpers=createBulkQueueHelpers();
+import {runInNewContext} from 'node:vm';
+import {bulkHelperScript} from '../src/bulk_import.mjs';
+const helpers=runInNewContext(bulkHelperScript+'\ncreateBulkQueueHelpers()');
 test('bulk import accepts supported audio and limits size',()=>{
   assert.equal(helpers.inspectFile({name:'درس.MP3',size:12}).title,'درس');
   assert.equal(helpers.inspectFile({name:'file.exe',size:12}).error,'صيغة غير مدعومة');
