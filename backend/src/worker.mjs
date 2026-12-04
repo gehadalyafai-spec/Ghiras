@@ -62,6 +62,7 @@ async function audio(request,env,id,download) {
 }
 async function admin(request,env,path) {
   if(!await authorized(request,env))return error('unauthorized',401);
+  if(path==='/admin/api/ping'&&request.method==='GET')return json({ok:true});
   const multi=/^\/admin\/api\/multipart\/(start|part|complete|abort)$/.exec(path);
   if(multi)return await multipartAudio(request,env,multi[1],body);
   const cover=/^\/admin\/api\/cover\/([a-zA-Z0-9_-]{1,80})$/.exec(path);
