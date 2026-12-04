@@ -3,8 +3,23 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ghiras/data/library_store.dart';
 import 'package:ghiras/data/app_preferences.dart';
+import 'package:ghiras/data/public_resume.dart';
 
 void main() {
+  test('public progress survives disk reload without becoming a local episode', () async {
+    final root = await Directory.systemTemp.createTemp('ghiras-public-progress-');
+    try {
+      final store = DiskLibraryStore(root: root);
+      final key = PublicResume.keyFor('https://catalog.example/v1/audio/one')!;
+      await store.save(LibrarySnapshot(positions: {key: 12000, 'invalid': 500}));
+      final restored = await DiskLibraryStore(root: root).load();
+      expect(restored.positions, {key: 12000});
+      expect(restored.episodes, isEmpty);
+      expect(restored.recent, isEmpty);
+    } finally {
+      await root.delete(recursive: true);
+    }
+  });
   test('copy, persist, restore and update a private library', () async {
     final root = await Directory.systemTemp.createTemp('ghiras-test-');
     try {

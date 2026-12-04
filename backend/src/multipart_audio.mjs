@@ -77,7 +77,7 @@ export async function multipartAudio(request,env,action,readBody){
     const existing=await env.AUDIO.head(session.key);
     if(existing)return existing.size===session.size?json({audio_key:session.key,size:existing.size},201):error('upload size mismatch',409);
     // Recovery after a lost completion response: check the immutable key again.
-    try{await upload.complete(data.parts);}catch(e){
+    try{await upload.complete(data.parts.map(p=>({partNumber:p.partNumber,etag:p.etag})));}catch(e){
       const recovered=await env.AUDIO.head(session.key);
       if(!recovered||recovered.size!==session.size)throw e;
     }

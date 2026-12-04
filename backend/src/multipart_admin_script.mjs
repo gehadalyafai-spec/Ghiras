@@ -5,6 +5,7 @@ function resetLargeUpload(){largeUpload=null;updateLargeControls();}
 function updateLargeControls(){
   byId('cancelLargeUpload').disabled=busy||!largeUpload;
   byId('cancelLargeUpload').hidden=!largeUpload;
+  token.disabled=busy||!!largeUpload;
 }
 function discardLargeUpload(){
   if(largeUpload&&!confirm('توجد جلسة رفع مجزأ غير مكتملة. تركها لا يحذف الأجزاء فورًا؛ يمكن إلغاؤها من زر الإلغاء قبل تغيير الملف. متابعة؟'))return false;

@@ -34,6 +34,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   String? _downloading;
   bool _preparingSeries = false;
   int _seriesCount = 0;
+  int _seriesGeneration = 0;
   double? _progress;
   final _queryController = TextEditingController();
   CatalogFilter _applied = const CatalogFilter();
@@ -190,21 +191,23 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
     if (_loading || _downloading != null || _preparingSeries) return;
     final name = _applied.series, speaker = _applied.speaker;
     if (name == null || speaker == null) return;
+    final generation = ++_seriesGeneration;
+    bool active() => mounted && _preparingSeries && generation == _seriesGeneration;
     setState(() { _preparingSeries = true; _seriesCount = 0; });
     try {
       final items = await widget.catalog.fetchSeriesQueue(CatalogFilter(series: name, speaker: speaker),
-        cancelled: () => !mounted || !_preparingSeries,
-        onProgress: (count) { if (mounted && _preparingSeries) setState(() => _seriesCount = count); });
-      if (!mounted || !_preparingSeries) return;
+        cancelled: () => !active(),
+        onProgress: (count) { if (active()) setState(() => _seriesCount = count); });
+      if (!active()) return;
       if (items.isEmpty) throw StateError('Empty series');
       setState(() => _preparingSeries = false);
       Navigator.pop(context, PublicPlaybackSelection.series(name, items));
     } catch (error) {
       debugPrint('[Ghiras/series] $error');
-      if (mounted && _preparingSeries) ScaffoldMessenger.of(context).showSnackBar(
+      if (active()) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تعذر تجهيز السلسلة كاملة، أو تجاوزت 300 درس. يمكنك تشغيل الدروس المعروضة.')));
     } finally {
-      if (mounted) setState(() => _preparingSeries = false);
+      if (active()) setState(() => _preparingSeries = false);
     }
   }
 
@@ -237,7 +240,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           mainAxisSize: MainAxisSize.min, children: [
             const CircularProgressIndicator(), const SizedBox(height: 16),
             Text('تم استرجاع $_seriesCount درسًا'),
-            TextButton(onPressed: () => setState(() => _preparingSeries = false), child: const Text('إلغاء')),
+            TextButton(onPressed: () => setState(() { _seriesGeneration++; _preparingSeries = false; }), child: const Text('إلغاء')),
           ]))));
     }
     final visible = _cached || _error != null
@@ -246,9 +249,11 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
     appBar: AppBar(title: const Text('مكتبة غراس العامة'), actions: [
       IconButton(tooltip: 'تحديث', onPressed: _loading || _downloading != null ? null : () async { await _load(reset: true); if (mounted && !_cached && _error == null) { unawaited(_refreshFacets()); unawaited(_refreshDiscovery()); } }, icon: const Icon(Icons.refresh)),
     ]),
-    body: SafeArea(child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+    body: SafeArea(child: CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverPadding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverList.list(children: [
         const Text('مجالس مختارة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Text(widget.catalog.isLocalDevelopment ? 'وضع اختبار محلي عبر USB — لا توجد خدمة سحابية متصلة.' : 'صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
@@ -329,17 +334,22 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         if (!_loading && _items.isNotEmpty && visible.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد نتائج مطابقة في القائمة الحالية.')),
         if (_applied.series != null && visible.isNotEmpty && !_loading && _downloading == null &&
             !_cached && _error == null) ...[
-          FilledButton.icon(onPressed: () => Navigator.pop(context,
+          if (_applied.speaker != null)
+            FilledButton.icon(onPressed: () => Navigator.pop(context,
             PublicPlaybackSelection.series(_applied.series!, visible)),
             icon: const Icon(Icons.playlist_play),
             label: Text('تشغيل الدروس المعروضة بالتتابع (${visible.length})')),
           if (_applied.speaker != null && (_next != null || _applied.query.trim().isNotEmpty || _applied.category != null))
             OutlinedButton.icon(onPressed: _playWholeSeries, icon: const Icon(Icons.library_music_outlined),
               label: const Text('تشغيل السلسلة كاملة (حتى 300 درس)')),
-          if (_next != null && _applied.speaker == null) const Text('حدد المتحدث لتشغيل سلسلة واحدة كاملة.'),
+          if (_applied.speaker == null) const Text('حدد المتحدث لتشغيل سلسلة واحدة دون خلط السلاسل المتشابهة.'),
         ],
-        for (final item in visible)
-          Card(elevation: 0, child: ListTile(
+        ])),
+        SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverList.builder(itemCount: visible.length, itemBuilder: (context, index) {
+          final item = visible[index];
+          final position = _position(item);
+          return Card(key: ValueKey(item.id), elevation: 0, child: Column(children: [ListTile(
             leading: SizedBox(width: 46, height: 46, child: PublicEpisodeCover(episode: item, online: !_cached && _error == null && !_loading)),
             title: Text(item.title),
             subtitle: Text([if (_position(item) > 0) _resumeLabel(item), if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -349,9 +359,16 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
               Icon(_cached && !widget.isDownloaded(item) ? Icons.cloud_off_outlined : Icons.play_circle_outline),
             ]),
             onTap: _downloading != null || ((_loading || _cached) && !widget.isDownloaded(item)) ? null : () => _playSingle(item),
-          )),
-        if (!_loading && !_cached && _error == null && _next != null)
-          OutlinedButton(onPressed: _downloading != null ? null : () => _load(), child: const Text('عرض المزيد')),
+          ),
+            if (position > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: LinearProgressIndicator(value: position / (item.durationSeconds * 1000),
+                semanticsLabel: 'تقدم الاستماع')),
+          ]));
+          })),
+        SliverPadding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          sliver: SliverToBoxAdapter(child: !_loading && !_cached && _error == null && _next != null
+            ? OutlinedButton(onPressed: _downloading != null ? null : () => _load(), child: const Text('عرض المزيد'))
+            : const SizedBox.shrink())),
       ],
     )),
     ));

@@ -251,7 +251,9 @@ class PublicCatalog {
     final items = <PublicEpisode>[];
     final ids = <String>{};
     int? page = 1;
+    var pages = 0;
     while (page != null) {
+      if (++pages > 10) throw StateError('Series exceeds page limit');
       if (cancelled?.call() == true) throw StateError('Series load cancelled');
       final result = await fetchPage(page, filter: filter);
       items.addAll(result.items.where((item) => ids.add(item.id)));

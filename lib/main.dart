@@ -232,7 +232,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final episodes = selected.episodes.map(resolve).toList();
     if (selected.name == null) {
       final episode = episodes.first;
-      await _open(episode, atMs: _isRemote(episode) ? (_positions[_positionKey(episode)] ?? 0) : null);
+      await _open(episode);
       return;
     }
     _publicQueueEntries
@@ -241,7 +241,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     _queue.start(selected.name!, episodes.map((episode) => episode.id));
     _advancing = true;
     try {
-      await _open(episodes.first, atMs: _positions[_positionKey(episodes.first)] ?? 0, queued: true, showPlayer: false);
+      final first = episodes.first;
+      await _open(first, atMs: _positions[_positionKey(first)] ?? 0, queued: true, showPlayer: false);
       if (mounted && _current != null) _showPlayer();
     } finally {
       _advancing = false;
@@ -311,6 +312,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     if (minutes > 0) {
       _sleepTimer = Timer(Duration(minutes: minutes), () async {
         _queue.clear();
+        _publicQueueEntries.clear();
         if (mounted) _playerRevision.value++;
         // If a source is changing, wait briefly for that operation before pausing.
         for (var i = 0; i < 30 && _advancing && mounted; i++) {
@@ -542,7 +544,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           : remote ? active.setUrl(episode.path) : active.setFilePath(episode.path)).timeout(_loadLimit);
       final saved = atMs ?? _positions[_positionKey(episode)] ?? 0;
       if (atMs != null) {
-        final target = total == null ? atMs : atMs.clamp(0, total.inMilliseconds).toInt();
+        final target = total == null ? atMs : queued && atMs >= total.inMilliseconds - 1000 ? 0 : atMs.clamp(0, total.inMilliseconds).toInt();
         await active.seek(Duration(milliseconds: target)).timeout(_loadLimit);
       } else if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
         await active.seek(Duration(milliseconds: saved)).timeout(_loadLimit);
@@ -574,6 +576,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         await _releasePlayer(failed);
       }
       _queue.clear();
+      _publicQueueEntries.clear();
       _reportAudioError(episode, error, stack);
       if (mounted) _playerRevision.value++;
     } finally {
