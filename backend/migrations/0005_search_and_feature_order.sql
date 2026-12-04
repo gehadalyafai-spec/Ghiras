@@ -15,9 +15,9 @@ CREATE TRIGGER episode_search_delete AFTER DELETE ON episodes BEGIN
 END;
 CREATE TRIGGER episode_search_speaker AFTER UPDATE OF name ON speakers BEGIN
   DELETE FROM episode_search WHERE episode_id IN (SELECT id FROM episodes WHERE speaker_id=NEW.id);
-  INSERT INTO episode_search(episode_id,text) SELECT episode_id,text FROM episode_search_source WHERE episode_episode_id IN (SELECT id FROM episodes WHERE speaker_id=NEW.id);
+  INSERT INTO episode_search(episode_id,text) SELECT episode_id,text FROM episode_search_source WHERE episode_id IN (SELECT id FROM episodes WHERE speaker_id=NEW.id);
 END;
 CREATE TRIGGER episode_search_category AFTER UPDATE OF name ON categories BEGIN
   DELETE FROM episode_search WHERE episode_id IN (SELECT id FROM episodes WHERE category_id=NEW.id);
-  INSERT INTO episode_search(episode_id,text) SELECT episode_id,text FROM episode_search_source WHERE episode_episode_id IN (SELECT id FROM episodes WHERE category_id=NEW.id);
+  INSERT INTO episode_search(episode_id,text) SELECT episode_id,text FROM episode_search_source WHERE episode_id IN (SELECT id FROM episodes WHERE category_id=NEW.id);
 END;
