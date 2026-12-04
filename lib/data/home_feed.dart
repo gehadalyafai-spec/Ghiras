@@ -7,9 +7,11 @@ class HomeFeed {
     final library = episodes.toList();
     final byId = {for (final episode in library) episode.id: episode};
     final recent = recentIds.toSet();
-    resume = recent.map((id) => byId[id]).whereType<LocalEpisode>().firstOrNull;
+    final resumable = recent.map((id) => byId[id]).whereType<LocalEpisode>();
+    resume = resumable.isEmpty ? null : resumable.first;
     latest = List.unmodifiable(library.reversed.where((episode) => episode.id != resume?.id).take(8));
-    discover = library.reversed.where((episode) => !recent.contains(episode.id)).firstOrNull;
+    final unseen = library.reversed.where((episode) => !recent.contains(episode.id));
+    discover = unseen.isEmpty ? null : unseen.first;
     final directory = LibraryDirectory(library);
     series = List.unmodifiable(directory.series.take(6));
     downloads = library.where((episode) => episode.downloadKey.isNotEmpty).length;
