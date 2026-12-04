@@ -40,7 +40,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
-  String _duration(int seconds) => seconds < 60 ? '$seconds ثانية' : (seconds ~/ 60).toString()+' دقيقة';
+  String _duration(int seconds) => seconds < 60 ? '$seconds ثانية' : '${seconds ~/ 60} دقيقة';
 
   @override
   Widget build(BuildContext context) => Scaffold(

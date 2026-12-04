@@ -51,7 +51,7 @@ class PublicCatalog {
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       final response = await request.close().timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) throw HttpException('Catalog HTTP '+response.statusCode.toString());
+      if (response.statusCode != 200) throw HttpException('Catalog HTTP ${response.statusCode}');
       final bytes = <int>[];
       await for (final chunk in response.timeout(const Duration(seconds: 10))) {
         bytes.addAll(chunk);

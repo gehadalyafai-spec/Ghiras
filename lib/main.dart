@@ -171,7 +171,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     ));
     if (!mounted || selected == null) return;
     await _open(LocalEpisode(selected.title, selected.audioUri.toString(),
-      'remote:'+selected.id, speaker: selected.speaker), atMs: 0);
+      'remote:${selected.id}', speaker: selected.speaker), atMs: 0);
   }
 
   void _checkpoint({bool force = false}) {
