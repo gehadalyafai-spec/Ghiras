@@ -47,6 +47,15 @@ flutter devices
 تمت مواءمة API الجديدة: pickFiles ترجع قائمة مباشرة، والإلغاء يرجع قائمة فارغة، واستيراد الصوت يستخدم readAsByteStream حتى لا يعتمد على مسار محلي من مزود الملفات أو تحميل الحلقة كاملة في الذاكرة.
 بعد السحب شغّل flutter clean ثم flutter pub get ثم flutter analyze ثم flutter test ثم flutter run. لا تعدّل GeneratedPluginRegistrant.java أو Pub Cache يدوياً. إذا استمر الخطأ أرسل السجل و android/settings.gradle.kts و android/gradle.properties. لم يُختبر البناء في بيئة الموصل.
 
+### تجربة تشغيل الخلفية على Android (0.7)
+على Windows، وصّل هاتف Android ثم نفّذ:
+```powershell
+.\Run-Mobile.cmd
+```
+يُجهز مجلدات المنصات إذا غابت، ثم يعدّل AndroidManifest.xml لتسجيل خدمة تشغيل الوسائط ويحفظ نسخة من الملف الأصلي. يتوقف إذا اكتشف MainActivity مخصصة بدل استبدالها. الخيار GHIRAS_BACKGROUND_AUDIO=true يفعّل جلسة الوسائط، وflutter run دون الخيار يبقي المشغل العادي. للعودة إلى manifest الأصلي انسخ AndroidManifest.xml.ghiras-backup إلى AndroidManifest.xml داخل android/app/src/main ثم شغّل flutter run دون الخيار. لا تحذف بيانات التطبيق.
+على iOS أضف audio إلى UIBackgroundModes في ios/Runner/Info.plist ثم استخدم الخيار نفسه على Mac. لا يزال اختبار iOS الفعلي مطلوبًا.
+راجع docs/RELEASE-0.7.md. لم تُشغّل اختبارات Flutter أو خدمة الخلفية في بيئة الموصل.
+
 ### الاختبارات
 ```bat
 Check-Project.cmd

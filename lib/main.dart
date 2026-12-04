@@ -9,12 +9,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+import 'package:flutter/foundation.dart';
 
 const _pine = Color(0xFF173D32);
 const _paper = Color(0xFFF8F6EF);
 const _gold = Color(0xFFDBC58F);
 
-void main() => runApp(const GhirasApp());
+const _backgroundRequested = bool.fromEnvironment('GHIRAS_BACKGROUND_AUDIO');
+bool _backgroundActive = false;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (_backgroundRequested && !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'org.ghiras.ghiras.audio',
+      androidNotificationChannelName: 'استماع غراس',
+      androidNotificationOngoing: true,
+      rewindInterval: const Duration(seconds: 10),
+      fastForwardInterval: const Duration(seconds: 30),
+    );
+    _backgroundActive = true;
+  }
+  runApp(const GhirasApp());
+}
 
 class GhirasApp extends StatelessWidget {
   const GhirasApp({super.key, this.libraryStore});
@@ -293,7 +312,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         await active.pause().timeout(_loadLimit);
       }
       debugPrint('[Ghiras/audio] loading local source');
-      final total = await active.setFilePath(episode.path).timeout(_loadLimit);
+      final total = await (_backgroundActive
+          ? active.setAudioSource(AudioSource.uri(
+              Uri.file(episode.path),
+              tag: MediaItem(id: episode.id, title: episode.title,
+                artist: episode.speaker.isEmpty ? 'غِراس' : episode.speaker,
+                album: episode.category.isEmpty ? 'مكتبتي' : episode.category),
+            ))
+          : active.setFilePath(episode.path)).timeout(_loadLimit);
       final saved = atMs ?? _positions[episode.id] ?? 0;
       if (atMs != null) {
         final target = total == null ? atMs : atMs.clamp(0, total.inMilliseconds).toInt();
@@ -319,8 +345,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         _player = null;
         final subscription = _audioErrors;
         _audioErrors = null;
-        if (subscription != null) unawaited(subscription.cancel());
-        unawaited(_releasePlayer(failed));
+        if (subscription != null) await subscription.cancel();
+        await _releasePlayer(failed);
       }
       _reportAudioError(episode, error, stack);
     } finally {
@@ -729,7 +755,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     try {
       if (_current?.id == episode.id) {
         final player = _player;
-        if (player != null) await player.stop().timeout(_loadLimit);
+        if (player != null) {
+          await player.stop().timeout(_loadLimit);
+          final subscription = _audioErrors;
+          _audioErrors = null;
+          if (subscription != null) await subscription.cancel();
+          await player.dispose().timeout(_loadLimit);
+          _player = null;
+        }
         if (!mounted) return;
         setState(() { _current = null; _audioError = null; _failedEpisode = null; });
       }
