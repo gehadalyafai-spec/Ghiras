@@ -15,8 +15,9 @@ class PublicPlaybackSelection {
 }
 
 class PublicCatalogPage extends StatefulWidget {
-  const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload});
+  const PublicCatalogPage({super.key, required this.catalog, required this.isDownloaded, required this.onDownload, this.positionMs});
   final PublicCatalog catalog;
+  final int Function(PublicEpisode)? positionMs;
   final bool Function(PublicEpisode) isDownloaded;
   final Future<void> Function(PublicEpisode, void Function(double?)) onDownload;
   @override
@@ -31,6 +32,8 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   bool _loading = false;
   String? _error;
   String? _downloading;
+  bool _preparingSeries = false;
+  int _seriesCount = 0;
   double? _progress;
   final _queryController = TextEditingController();
   CatalogFilter _applied = const CatalogFilter();
@@ -183,7 +186,36 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
+  Future<void> _playWholeSeries() async {
+    if (_loading || _downloading != null || _preparingSeries) return;
+    final name = _applied.series, speaker = _applied.speaker;
+    if (name == null || speaker == null) return;
+    setState(() { _preparingSeries = true; _seriesCount = 0; });
+    try {
+      final items = await widget.catalog.fetchSeriesQueue(CatalogFilter(series: name, speaker: speaker),
+        cancelled: () => !mounted || !_preparingSeries,
+        onProgress: (count) { if (mounted && _preparingSeries) setState(() => _seriesCount = count); });
+      if (!mounted || !_preparingSeries) return;
+      if (items.isEmpty) throw StateError('Empty series');
+      setState(() => _preparingSeries = false);
+      Navigator.pop(context, PublicPlaybackSelection.series(name, items));
+    } catch (error) {
+      debugPrint('[Ghiras/series] $error');
+      if (mounted && _preparingSeries) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تجهيز السلسلة كاملة، أو تجاوزت 300 درس. يمكنك تشغيل الدروس المعروضة.')));
+    } finally {
+      if (mounted) setState(() => _preparingSeries = false);
+    }
+  }
+
   void _playSingle(PublicEpisode episode) => Navigator.pop(context, PublicPlaybackSelection.single(episode));
+
+  int _position(PublicEpisode item) => (widget.positionMs?.call(item) ?? 0).clamp(0, item.durationSeconds * 1000).toInt();
+
+  String _resumeLabel(PublicEpisode item) {
+    final seconds = _position(item) ~/ 1000;
+    return 'استكمال من ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
 
   String _duration(int seconds) => seconds < 60 ? '$seconds ثانية' : '${seconds ~/ 60} دقيقة';
 
@@ -199,6 +231,15 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_preparingSeries) {
+      return Scaffold(appBar: AppBar(title: const Text('تجهيز السلسلة')),
+        body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const CircularProgressIndicator(), const SizedBox(height: 16),
+            Text('تم استرجاع $_seriesCount درسًا'),
+            TextButton(onPressed: () => setState(() => _preparingSeries = false), child: const Text('إلغاء')),
+          ]))));
+    }
     final visible = _cached || _error != null
       ? _items.where(_applied.matches).toList() : _items;
     return PopScope(canPop: _downloading == null, child: Scaffold(
@@ -292,13 +333,16 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
             PublicPlaybackSelection.series(_applied.series!, visible)),
             icon: const Icon(Icons.playlist_play),
             label: Text('تشغيل الدروس المعروضة بالتتابع (${visible.length})')),
-          if (_next != null) const Text('اضغط عرض المزيد أولًا لإضافة بقية الدروس إلى القائمة.'),
+          if (_applied.speaker != null && (_next != null || _applied.query.trim().isNotEmpty || _applied.category != null))
+            OutlinedButton.icon(onPressed: _playWholeSeries, icon: const Icon(Icons.library_music_outlined),
+              label: const Text('تشغيل السلسلة كاملة (حتى 300 درس)')),
+          if (_next != null && _applied.speaker == null) const Text('حدد المتحدث لتشغيل سلسلة واحدة كاملة.'),
         ],
         for (final item in visible)
           Card(elevation: 0, child: ListTile(
             leading: SizedBox(width: 46, height: 46, child: PublicEpisodeCover(episode: item, online: !_cached && _error == null && !_loading)),
             title: Text(item.title),
-            subtitle: Text([if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
+            subtitle: Text([if (_position(item) > 0) _resumeLabel(item), if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (widget.isDownloaded(item)) const Icon(Icons.download_done, semanticLabel: 'تم التنزيل')
               else if (item.downloadAllowed && !_cached && _error == null) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null || _loading ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),

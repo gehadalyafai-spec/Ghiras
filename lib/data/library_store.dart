@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:path_provider/path_provider.dart';
 import 'app_preferences.dart';
+import 'public_resume.dart';
 
 class LocalEpisode {
   const LocalEpisode(this.title, this.path, this.id, {
@@ -120,7 +121,13 @@ class DiskLibraryStore implements LibraryStore {
     final favorites = (data['favorites'] as List<dynamic>).whereType<String>().where(ids.contains).toSet();
     final positions = <String, int>{};
     for (final e in (data['positions'] as Map<String, dynamic>).entries) {
-      if (ids.contains(e.key) && e.value is int && (e.value as int) >= 0) positions[e.key] = e.value as int;
+      final value = e.value;
+      if (value is! int || value < 0) continue;
+      if (ids.contains(e.key)) {
+        positions[e.key] = value;
+      } else if (PublicResume.validKey(e.key)) {
+        PublicResume.update(positions, e.key, value);
+      }
     }
     final recent = (data['recent'] as List<dynamic>).whereType<String>().where(ids.contains).toList();
     // Older version-1 catalogs did not contain notes.

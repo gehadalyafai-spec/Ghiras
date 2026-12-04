@@ -242,6 +242,29 @@ class PublicCatalog {
     }
   }
 
+  static const maxSeriesQueue = 300;
+
+  Future<List<PublicEpisode>> fetchSeriesQueue(CatalogFilter filter, {void Function(int)? onProgress, bool Function()? cancelled}) async {
+    if (filter.series == null || filter.speaker == null || filter.query.trim().isNotEmpty || filter.category != null) {
+      throw ArgumentError('Select a specific series and speaker');
+    }
+    final items = <PublicEpisode>[];
+    final ids = <String>{};
+    int? page = 1;
+    while (page != null) {
+      if (cancelled?.call() == true) throw StateError('Series load cancelled');
+      final result = await fetchPage(page, filter: filter);
+      items.addAll(result.items.where((item) => ids.add(item.id)));
+      if (items.length > maxSeriesQueue || (items.length == maxSeriesQueue && result.nextPage != null)) {
+        throw StateError('Series exceeds queue limit');
+      }
+      onProgress?.call(items.length);
+      page = result.nextPage;
+    }
+    if (cancelled?.call() == true) throw StateError('Series load cancelled');
+    return items;
+  }
+
   Future<CatalogPage> fetchPage(int page, {CatalogFilter filter = const CatalogFilter()}) async {
     if (page < 1 || page > 500) throw ArgumentError.value(page);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);

@@ -10,6 +10,7 @@ import 'design/ghiras_fonts.dart';
 import 'design/settings_page.dart';
 import 'data/arabic_search.dart';
 import 'data/listening_queue.dart';
+import 'data/public_resume.dart';
 import 'design/listening_lists_page.dart';
 import 'data/public_catalog.dart';
 import 'design/public_catalog_page.dart';
@@ -187,8 +188,19 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
 
   bool _isRemote(LocalEpisode episode) => episode.id.startsWith('remote:');
 
+  String _positionKey(LocalEpisode episode) => _isRemote(episode)
+      ? PublicResume.keyFor(episode.path) ?? episode.id : episode.id;
+
+  int _publicPosition(PublicCatalog catalog, PublicEpisode episode) {
+    for (final local in _library) {
+      if (local.downloadKey == catalog.downloadKey(episode)) return _positions[local.id] ?? 0;
+    }
+    return PublicResume.read(_positions, episode.audioUri.toString());
+  }
+
   Future<void> _browsePublicCatalog() async {
-    if (_busy) return;
+    if (_busy || !_storeReady) return;
+    _checkpoint(force: true);
     if (PublicCatalog.configuredUrl.isEmpty) {
       _message('المكتبة العامة لم تُربط بالخادم بعد. يمكنك الاستماع إلى ملفاتك المحلية.');
       return;
@@ -205,6 +217,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         catalog: catalog,
         isDownloaded: (episode) => _library.any((local) => local.downloadKey == catalog.downloadKey(episode)),
         onDownload: (episode, progress) => _downloadPublic(catalog, episode, progress),
+        positionMs: (episode) => _publicPosition(catalog, episode),
       ),
     ));
     if (!mounted || selected == null || selected.episodes.isEmpty || _busy || _advancing) return;
@@ -219,7 +232,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     final episodes = selected.episodes.map(resolve).toList();
     if (selected.name == null) {
       final episode = episodes.first;
-      await _open(episode, atMs: _isRemote(episode) ? 0 : null);
+      await _open(episode, atMs: _isRemote(episode) ? (_positions[_positionKey(episode)] ?? 0) : null);
       return;
     }
     _publicQueueEntries
@@ -228,7 +241,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     _queue.start(selected.name!, episodes.map((episode) => episode.id));
     _advancing = true;
     try {
-      await _open(episodes.first, atMs: 0, queued: true, showPlayer: false);
+      await _open(episodes.first, atMs: _positions[_positionKey(episodes.first)] ?? 0, queued: true, showPlayer: false);
       if (mounted && _current != null) _showPlayer();
     } finally {
       _advancing = false;
@@ -244,15 +257,21 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     var committed = false;
     try {
       saved = await catalog.download(episode, _store, onProgress: progress);
+      final positions = Map<String, int>.of(_positions);
+      final resume = PublicResume.read(positions, episode.audioUri.toString());
+      if (resume > 0) positions[saved.id] = resume;
       final updated = LibrarySnapshot(
         episodes: [..._library, saved], favorites: Set.of(_favorites),
-        positions: Map.of(_positions), recent: List.of(_recent), notes: List.of(_notes),
+        positions: positions, recent: List.of(_recent), notes: List.of(_notes),
         listeningLists: List.of(_lists), preferences: _preferences,
       );
       await _store.save(updated);
       committed = true;
       final downloaded = saved;
-      if (mounted) setState(() => _library.add(downloaded));
+      if (mounted) setState(() {
+        _library.add(downloaded);
+        if (resume > 0) _positions[downloaded.id] = resume;
+      });
     } finally {
       if (!committed && saved != null) {
         try { await _store.deleteAudio(saved.id); } catch (error) {
@@ -266,12 +285,17 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   void _checkpoint({bool force = false}) {
     final episode = _current;
     final player = _player;
-    if (episode == null || player == null || !_storeReady || _busy || _isRemote(episode)) return;
+    if (episode == null || player == null || !_storeReady || _busy) return;
+    final key = _positionKey(episode);
     final position = player.processingState == ProcessingState.completed ? 0 : player.position.inMilliseconds;
-    final previous = _positions[episode.id] ?? 0;
-    if (!force && (position - previous).abs() < 4000) return;
+    final previous = _positions[key] ?? 0;
+    if (!force && position != 0 && (position - previous).abs() < 4000) return;
     if (position == previous) return;
-    _positions[episode.id] = position;
+    if (_isRemote(episode)) {
+      PublicResume.update(_positions, key, position);
+    } else {
+      _positions[key] = position;
+    }
     unawaited(_saveLibrary());
   }
 
@@ -488,7 +512,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       player = _player ??= AudioPlayer();
       final active = player;
       _completionSubscription ??= active.processingStateStream.listen((state) {
-        if (state == ProcessingState.completed) unawaited(_advanceQueue());
+        if (state == ProcessingState.completed) {
+          _checkpoint(force: true);
+          unawaited(_advanceQueue());
+        }
       });
       _audioErrors ??= active.errorStream.listen((error) {
         debugPrint('[Ghiras/audio] native error: ${error.code}: ${error.message}');
@@ -513,14 +540,14 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                 album: remote ? 'مكتبة غراس العامة' : episode.category.isEmpty ? 'مكتبتي' : episode.category),
             ))
           : remote ? active.setUrl(episode.path) : active.setFilePath(episode.path)).timeout(_loadLimit);
-      final saved = atMs ?? _positions[episode.id] ?? 0;
+      final saved = atMs ?? _positions[_positionKey(episode)] ?? 0;
       if (atMs != null) {
         final target = total == null ? atMs : atMs.clamp(0, total.inMilliseconds).toInt();
         await active.seek(Duration(milliseconds: target)).timeout(_loadLimit);
       } else if (total != null && saved > 0 && saved < total.inMilliseconds - 1000) {
         await active.seek(Duration(milliseconds: saved)).timeout(_loadLimit);
       } else {
-        _positions.remove(episode.id);
+        _positions.remove(_positionKey(episode));
       }
       if (!mounted || !identical(_player, active)) return;
       debugPrint('[Ghiras/audio] source ready: ${active.duration}');
@@ -534,7 +561,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       _playerRevision.value++;
       unawaited(_saveLibrary());
       if (!queued || _queue.active) unawaited(_play(active));
-      if (atMs != null && mounted && showPlayer) _showPlayer();
+      if ((atMs != null || remote) && mounted && showPlayer) _showPlayer();
     } catch (error, stack) {
       final failed = player;
       if (failed != null && identical(_player, failed)) {
@@ -1038,7 +1065,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       final snapshot = LibrarySnapshot(
         episodes: _library.where((e) => e.id != episode.id).toList(),
         favorites: Set.of(_favorites)..remove(episode.id),
-        positions: Map.of(_positions)..remove(episode.id),
+        positions: Map.of(_positions)..remove(episode.id)..remove(PublicResume.keyFor(episode.downloadKey)),
         recent: _recent.where((id) => id != episode.id).toList(),
         notes: _notes.where((note) => note.episodeId != episode.id).toList(),
         listeningLists: _lists.map((list) => list.copyWith(episodeIds: list.episodeIds.where((id) => id != episode.id).toList())).toList(),
@@ -1051,6 +1078,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         _library.removeWhere((e) => e.id == episode.id);
         _favorites.remove(episode.id);
         _positions.remove(episode.id);
+        _positions.remove(PublicResume.keyFor(episode.downloadKey));
         _recent.remove(episode.id);
         _notes.removeWhere((n) => n.episodeId == episode.id);
         _lists.clear();
