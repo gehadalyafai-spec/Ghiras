@@ -27,3 +27,13 @@ test('uploads use a fresh key and private storage binding',async()=>{
   }
   assert.notEqual(keys[0],keys[1]);
 });
+
+test('browser size header works when runtime omits content length',async()=>{
+  const env={AUDIO:{put:async(key,bytes)=>{assert.equal(bytes.byteLength,3);return {key};}}};
+  const req=new Request('https://example.test/upload',{method:'PUT',headers:{'Content-Type':'audio/mpeg','X-Ghiras-Upload-Size':'3'},body:new Uint8Array([1,2,3])});
+  assert.equal((await uploadAudio(req,env,'mp3')).status,201);
+});
+test('conflicting size headers are rejected before storage',async()=>{
+  const req=new Request('https://example.test/upload',{method:'PUT',headers:{'Content-Type':'audio/mpeg','Content-Length':'3','X-Ghiras-Upload-Size':'4'},body:new Uint8Array([1,2,3])});
+  assert.equal((await uploadAudio(req,{},'mp3')).status,400);
+});

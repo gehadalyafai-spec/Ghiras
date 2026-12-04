@@ -22,8 +22,11 @@ export async function uploadAudio(request,env,extension) {
   if (!Object.hasOwn(uploadTypes,extension)) return error('unsupported extension',415);
   const mime=(request.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
   if (!uploadTypes[extension].includes(mime)) return error('unsupported audio type',415);
-  const length=Number(request.headers.get('Content-Length'));
+  const httpLength=request.headers.get('Content-Length');
+  const clientLength=request.headers.get('X-Ghiras-Upload-Size');
+  const length=Number(httpLength??clientLength);
   if(!Number.isSafeInteger(length)||length<1) return error('content length required',411);
+  if(clientLength!==null&&Number(clientLength)!==length) return error('invalid upload length',400);
   if(length>MAX_UPLOAD_BYTES) return error('file too large',413);
   const reader=request.body?.getReader();
   if(!reader) return error('empty audio',400);
