@@ -47,6 +47,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
   bool _facetsAvailable = false;
   List<PublicEpisode> _featured = const [];
   String? _category, _speaker, _series;
+  bool _advancedFilters = false;
 
   List<String> _values(List<String> facets, String Function(PublicEpisode) field, String? selected) =>
       ({...facets, ..._items.map(field).where((value) => value.isNotEmpty),
@@ -245,7 +246,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
     return 'استكمال من ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
-  String _duration(int seconds) => seconds < 60 ? '$seconds ثانية' : '${seconds ~/ 60} دقيقة';
+  String _duration(int seconds) => seconds >= 3600 ? '${seconds ~/ 3600} س ${seconds % 3600 ~/ 60} د' : seconds < 60 ? '$seconds ثانية' : '${seconds ~/ 60} دقيقة';
 
   Widget _filter(String label, String? value, List<String> values, ValueChanged<String?> onChanged) =>
     DropdownButtonFormField<String>(
@@ -279,7 +280,7 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       slivers: [
         SliverPadding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           sliver: SliverList.list(children: [
-        const Text('مجالس مختارة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+        const Text('مجالس تحيي القلب', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Text(widget.catalog.isLocalDevelopment ? 'وضع اختبار محلي عبر USB — لا توجد خدمة سحابية متصلة.' : 'صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
         if (widget.activity != null) ...[
@@ -327,24 +328,38 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           enabled: !_loading && _downloading == null, textInputAction: TextInputAction.search,
           onSubmitted: (_) => _applySearch(),
           decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'ابحث في المكتبة العامة', counterText: '')),
-        if (_items.isNotEmpty || _facetsAvailable || !_applied.isEmpty) ...[
-          const SizedBox(height: 8),
-          _filter('المجال', _category, _values(_facets.categories, (item) => item.category, _category), (value) => setState(() => _category = value)),
-          const SizedBox(height: 8),
-          _filter('المتحدث', _speaker, _values(_facets.speakers, (item) => item.speaker, _speaker), (value) => setState(() => _speaker = value)),
-          const SizedBox(height: 8),
-          _filter('السلسلة', _series, _values(_facets.series, (item) => item.series, _series), (value) => setState(() => _series = value)),
-          if (_facets.truncated || !_facetsAvailable) const Text('بعض خيارات التصفية غير معروضة؛ يمكنك البحث باسم المتحدث أو السلسلة.'),
-        ],
         const SizedBox(height: 12),
         Row(children: [
           Expanded(child: FilledButton.icon(onPressed: _loading || _downloading != null ? null : _applySearch,
-            icon: const Icon(Icons.search), label: const Text('بحث وتصفية'))),
+            icon: const Icon(Icons.search), label: const Text('بحث'))),
+          IconButton.outlined(tooltip: 'تصفية متقدمة', onPressed: () => setState(() => _advancedFilters = !_advancedFilters),
+            icon: Icon(_advancedFilters ? Icons.expand_less : Icons.tune)),
           TextButton(onPressed: _loading || _downloading != null ? null : () {
             _queryController.clear();
             setState(() { _category = null; _speaker = null; _series = null; });
             unawaited(_applySearch());
           }, child: const Text('مسح')),
+        ]),
+        if (_advancedFilters) ...[
+          const SizedBox(height: 8),
+          _filter('المتحدث', _speaker, _values(_facets.speakers, (item) => item.speaker, _speaker), (value) => setState(() => _speaker = value)),
+          const SizedBox(height: 8),
+          _filter('السلسلة', _series, _values(_facets.series, (item) => item.series, _series), (value) => setState(() => _series = value)),
+          if (_facets.truncated || !_facetsAvailable) const Text('يمكنك أيضًا البحث باسم المتحدث أو السلسلة.'),
+        ],
+        const SizedBox(height: 18),
+        const Text('تصفح حسب التصنيف', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 7, runSpacing: 6, children: [
+          for (final category in <String?>[null, ...{
+            ...GhirasCategories.entries.map((entry) => entry.$1),
+            ..._values(_facets.categories, (item) => item.category, _category),
+          }])
+            ChoiceChip(label: Text(category ?? 'الكل'), selected: _applied.category == category,
+              onSelected: _loading || _downloading != null ? null : (_) {
+                setState(() => _category = category);
+                unawaited(_applySearch());
+              }),
         ]),
         const SizedBox(height: 16),
         if (_loading) const LinearProgressIndicator(),
@@ -366,6 +381,11 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         if (!_loading && _error == null && _items.isEmpty)
           Padding(padding: const EdgeInsets.all(24), child: Text(_applied.isEmpty ? 'لا توجد صوتيات منشورة حتى الآن.' : 'لا توجد نتائج مطابقة للبحث.')),
         if (!_loading && _items.isNotEmpty && visible.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد نتائج مطابقة في القائمة الحالية.')),
+        if (visible.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(_applied.category ?? 'جميع الصوتيات', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+        ],
         if (_applied.series != null && visible.isNotEmpty && !_loading && _downloading == null &&
             !_cached && _error == null) ...[
           if (_applied.speaker != null)
@@ -383,26 +403,52 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           sliver: SliverList.builder(itemCount: visible.length, itemBuilder: (context, index) {
           final item = visible[index];
           final position = _position(item);
-          return Card(key: ValueKey(item.id), elevation: 0, child: Column(children: [ListTile(
-            leading: SizedBox(width: 46, height: 46, child: PublicEpisodeCover(episode: item, online: !_cached && _error == null && !_loading)),
-            title: Text(item.title),
-            subtitle: Text([if (_position(item) > 0) _resumeLabel(item), if (item.speaker.isNotEmpty) item.speaker, if (item.category.isNotEmpty) item.category, if (item.series.isNotEmpty) item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series, _duration(item.durationSeconds), if (item.description.isNotEmpty) item.description].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (widget.isDownloaded(item)) const Icon(Icons.download_done, semanticLabel: 'تم التنزيل')
-              else if (item.downloadAllowed && !_cached && _error == null) IconButton(tooltip: 'تنزيل للاستماع دون إنترنت', onPressed: _downloading != null || _loading ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
-              Icon(_cached && !widget.isDownloaded(item) ? Icons.cloud_off_outlined : Icons.play_circle_outline),
-            ]),
-            onTap: _downloading != null || ((_loading || _cached) && !widget.isDownloaded(item)) ? null : () => _playSingle(item),
-          ),
-            if (widget.onToggleFavorite != null) Align(alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(onPressed: _downloading != null ? null : () {
-                if (widget.onToggleFavorite!(_activityEntry(item))) setState(() {});
-              }, icon: Icon(widget.activity?.isFavorite(item.audioUri.toString()) == true ? Icons.favorite : Icons.favorite_border),
-                label: Text(widget.activity?.isFavorite(item.audioUri.toString()) == true ? 'في المفضلة' : 'حفظ في المفضلة'))),
-            if (position > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: LinearProgressIndicator(value: position / (item.durationSeconds * 1000),
-                semanticsLabel: 'تقدم الاستماع')),
-          ]));
+          final downloaded = widget.isDownloaded(item);
+          final canPlay = _downloading == null && ((!_loading && !_cached && _error == null) || downloaded);
+          final favorite = widget.activity?.isFavorite(item.audioUri.toString()) == true;
+          final theme = Theme.of(context);
+          return Card(key: ValueKey(item.id), elevation: 0,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              InkWell(onTap: canPlay ? () => _playSingle(item) : null, borderRadius: BorderRadius.circular(12),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 72, height: 72, child: PublicEpisodeCover(episode: item, online: !_cached && _error == null && !_loading)),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, height: 1.4)),
+                    if (item.speaker.isNotEmpty) Text(item.speaker, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 4),
+                    Text([_duration(item.durationSeconds), if (item.category.isNotEmpty) item.category].join(' · '),
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                  ])),
+                ])),
+              if (item.series.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8),
+                child: Text(item.seriesNumber > 0 ? '${item.series} · الدرس ${item.seriesNumber}' : item.series,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+              if (item.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8),
+                child: Text(item.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+              const SizedBox(height: 6),
+              Row(children: [
+                FilledButton.tonalIcon(onPressed: canPlay ? () => _playSingle(item) : null,
+                  icon: Icon(position > 0 ? Icons.play_arrow : Icons.play_circle_outline),
+                  label: Text(position > 0 ? 'استكمال' : 'استماع')),
+                const Spacer(),
+                if (downloaded) const Icon(Icons.download_done, semanticLabel: 'تم التنزيل')
+                else if (item.downloadAllowed && !_cached && _error == null)
+                  IconButton(tooltip: 'تنزيل', onPressed: _downloading != null || _loading ? null : () => _download(item), icon: const Icon(Icons.download_outlined)),
+                if (widget.onToggleFavorite != null)
+                  IconButton(tooltip: favorite ? 'إزالة من المفضلة' : 'حفظ في المفضلة',
+                    onPressed: _downloading != null ? null : () {
+                      if (widget.onToggleFavorite!(_activityEntry(item))) setState(() {});
+                    }, icon: Icon(favorite ? Icons.favorite : Icons.favorite_border)),
+              ]),
+              if (position > 0) ...[
+                Text(_resumeLabel(item), style: theme.textTheme.bodySmall),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(value: position / (item.durationSeconds * 1000), semanticsLabel: 'تقدم الاستماع'),
+              ],
+            ])));
           })),
         SliverPadding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
           sliver: SliverToBoxAdapter(child: !_loading && !_cached && _error == null && _next != null

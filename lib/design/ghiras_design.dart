@@ -32,6 +32,7 @@ class GhirasArtwork extends StatelessWidget {
       (Color(0xFF38596A), Color(0xFF1F3444)),
       (Color(0xFF5C4659), Color(0xFF352936)),
       (Color(0xFF46625F), Color(0xFF243C3A)),
+      (Color(0xFF315B58), Color(0xFF132E36)),
     ];
     final palette = colors[variant];
     return ClipRRect(
@@ -210,6 +211,7 @@ class GhirasCategories extends StatelessWidget {
     ('السيرة والقدوات', Icons.menu_book_outlined, Color(0xFFE3EBED), 'سير ومواقف'),
     ('الصبر والابتلاء', Icons.volunteer_activism_outlined, Color(0xFFE9E5EE), 'الثبات واليقين'),
     ('مجالس العلم', Icons.school_outlined, Color(0xFFE3EBED), 'زاد المعرفة'),
+    ('القرآن حياة القلوب', Icons.auto_stories_outlined, Color(0xFFDCECE5), 'تدبر وهدايات'),
   ];
 
   void _open(BuildContext context, String title, IconData icon, String subtitle) {

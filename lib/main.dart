@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'data/library_store.dart';
 import 'data/library_directory.dart';
 import 'data/home_feed.dart';
@@ -771,6 +772,42 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _closePlayback() async {
+    if (_busy || _advancing || _current == null) return;
+    _checkpoint(force: true);
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepUntil = null;
+    _queue.clear();
+    _publicQueueEntries.clear();
+    final player = _player;
+    setState(() {
+      _busy = true;
+      _current = null;
+      _player = null;
+      _audioError = null;
+      _failedEpisode = null;
+    });
+    _playerRevision.value++;
+    try {
+      await _completionSubscription?.cancel();
+      _completionSubscription = null;
+      await _audioErrors?.cancel();
+      _audioErrors = null;
+      if (player != null) {
+        try {
+          await player.stop().timeout(_loadLimit);
+        } finally {
+          await _releasePlayer(player);
+        }
+      }
+    } catch (error) {
+      debugPrint('[Ghiras/close] $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _showPlayer() {
     if (_player == null || _current == null || _playerPageOpen) return;
     _playerPageOpen = true;
@@ -791,8 +828,9 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         return Scaffold(
           backgroundColor: background,
           appBar: AppBar(
-            backgroundColor: background,
+            backgroundColor: const Color(0xFF102E2B),
             foregroundColor: Colors.white,
+            elevation: 0,
             leading: IconButton(
               tooltip: 'تصغير المشغل',
               onPressed: () => Navigator.pop(pageContext),
@@ -824,7 +862,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
               ),
             ],
           ),
-          body: SafeArea(top: false, child: Center(child: ConstrainedBox(
+          body: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topRight, end: Alignment.bottomLeft,
+            colors: focusMode ? const [Color(0xFF102E2B), Color(0xFF081B1B)] : const [Color(0xFF315C54), Color(0xFF153833), Color(0xFF101F2A)],
+          )), child: SafeArea(top: false, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -842,7 +883,11 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                           ]))
                       : ConstrainedBox(key: const ValueKey('artwork'),
                           constraints: BoxConstraints(maxWidth: (height * .32).clamp(140.0, 280.0).toDouble()),
-                          child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id, category: episode.category, title: episode.series))),
+                          child: Container(padding: const EdgeInsets.all(7), decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: Colors.white24),
+                            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 28, offset: Offset(0, 14))],
+                          ), child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id, category: episode.category, title: episode.series)))),
                 ),
                 const SizedBox(height: 16),
                 _PlayerPanel(key: ValueKey(episode.id), player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
@@ -865,7 +910,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                 OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
               ]),
             ),
-          ))),
+          )))),
         );
       })),
     )).whenComplete(() => _playerPageOpen = false));
@@ -959,7 +1004,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                       ),
                     ),
                     if (_current != null && _player != null)
-                      _MiniPlayer(player: _player!, episode: _current!, onPlay: () => _play(_player!), onExpand: _showPlayer),
+                      _MiniPlayer(player: _player!, episode: _current!, onPlay: () => _play(_player!), onExpand: _showPlayer, onClose: _closePlayback),
                   ],
                 ),
               ),
@@ -1361,17 +1406,18 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
 }
 
 class _MiniPlayer extends StatelessWidget {
-  const _MiniPlayer({required this.player, required this.episode, required this.onPlay, required this.onExpand});
+  const _MiniPlayer({required this.player, required this.episode, required this.onPlay, required this.onExpand, required this.onClose});
   final AudioPlayer player;
   final LocalEpisode episode;
   final Future<void> Function() onPlay;
   final VoidCallback onExpand;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
     child: Material(
-      color: _pine, borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF234841), borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         InkWell(
           onTap: onExpand,
@@ -1397,6 +1443,7 @@ class _MiniPlayer extends StatelessWidget {
                 },
               ),
               IconButton(onPressed: onExpand, tooltip: 'توسيع المشغل', icon: const Icon(Icons.keyboard_arrow_up, color: Colors.white)),
+              IconButton(onPressed: onClose, tooltip: 'إغلاق المشغل وإيقاف الاستماع', icon: const Icon(Icons.close, color: Colors.white70)),
             ]),
           ),
         ),
@@ -1437,12 +1484,16 @@ class _PlayerPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: background,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+    return ClipRRect(borderRadius: BorderRadius.circular(28), child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+      child: Container(decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [Colors.white.withValues(alpha: .16), background.withValues(alpha: .36)]),
+        borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white24),
+      ), child: Material(color: Colors.transparent, child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(episode.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+          Text(episode.title, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 21, height: 1.45, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text(episode.speaker.isEmpty ? (episode.id.startsWith('remote:') ? 'صوتية عبر الإنترنت' : 'صوتية محلية') : episode.speaker, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 12),
@@ -1484,7 +1535,7 @@ class _PlayerPanel extends StatelessWidget {
             ),
           ]),
         ]),
-      ),
-    );
+      ))),
+    ));
   }
 }
