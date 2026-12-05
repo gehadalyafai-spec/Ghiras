@@ -933,10 +933,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final destinations = [
-      NavigationDestination(icon: Icon(PhosphorIcons.regular.house), selectedIcon: Icon(PhosphorIcons.fill.house), label: 'الرئيسية'),
-      NavigationDestination(icon: Icon(PhosphorIcons.regular.books), selectedIcon: Icon(PhosphorIcons.fill.books), label: 'مكتبتي'),
-      NavigationDestination(icon: Icon(PhosphorIcons.regular.magnifyingGlass), label: 'بحث'),
-      NavigationDestination(icon: Icon(PhosphorIcons.regular.compass), selectedIcon: Icon(PhosphorIcons.fill.compass), label: 'استكشف'),
+      NavigationDestination(icon: Icon(PhosphorIconsRegular.house), selectedIcon: Icon(PhosphorIconsFill.house), label: 'الرئيسية'),
+      NavigationDestination(icon: Icon(PhosphorIconsRegular.books), selectedIcon: Icon(PhosphorIconsFill.books), label: 'مكتبتي'),
+      NavigationDestination(icon: Icon(PhosphorIconsRegular.magnifyingGlass), label: 'بحث'),
+      NavigationDestination(icon: Icon(PhosphorIconsRegular.compass), selectedIcon: Icon(PhosphorIconsFill.compass), label: 'استكشف'),
     ];
     return Scaffold(
       appBar: AppBar(
