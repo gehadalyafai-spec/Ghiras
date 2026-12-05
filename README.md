@@ -1,4 +1,4 @@
-# غِراس | Ghiras
+# غراس | Ghiras
 
 مكتبة صوتية دعوية وتذكيرية مجانية، بلا إعلانات أو موسيقى.
 
@@ -111,3 +111,6 @@ Check-Project.cmd
 
 ### Android media controls (0.40.1)
 Run-CloudCatalog and Android launch scripts that call Enable-AndroidAudio prepare a dedicated monochrome notification icon and resource-shrinker keep rules. Media notification channel ID is unchanged to respect existing Android settings. The foreground service stays active during a pause to support background resume; closing the mini-player still explicitly stops and disposes the player. No new notification permission prompt or dependency. If media controls are missing, while audio is playing check Android app notification settings and run `adb shell dumpsys media_session`, `adb shell dumpsys activity services org.ghiras.ghiras`, and `adb logcat -d -t 1500` (filter for AudioService, AndroidRuntime, NotificationService, Ghiras/media). Verify the active session, foreground service and notification separately. Do not uninstall or clear app data to diagnose. Actual Android release behavior must be tested on a device.
+
+### استوديو الصوتيات المحلي (0.45)
+شغّل `Run-AudioStudio.cmd` على Windows بعد تثبيت Node.js وFFmpeg. يدعم تحويل الملفات والمصادر المصرح بها إلى عدة جودات MP3، قص ودمج وتقسيم ومعالجة اختيارية وطابور محلي. راجع `docs/RELEASE-0.45.md` للتشغيل والحدود وحقوق المصادر. لوحة الإدارة تربط بالاستوديو وتجهز الملفات الناتجة للمحرر؛ النشر لا يزال يدويًا بعد المراجعة. لا ترحيل أو نشر تلقائي.

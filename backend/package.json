@@ -10,7 +10,8 @@
     "cloud:check": "node tools/cloud_preflight.mjs",
     "catalog:smoke": "node tools/catalog_smoke.mjs",
     "cloud:setup": "node tools/cloud_setup.mjs",
-    "cloud:admin": "node tools/cloud_admin_setup.mjs"
+    "cloud:admin": "node tools/cloud_admin_setup.mjs",
+    "audio:studio": "node tools/audio_studio.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
