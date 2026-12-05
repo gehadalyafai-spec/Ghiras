@@ -122,7 +122,7 @@ class GhirasHero extends StatelessWidget {
     child: Material(color: GhirasColors.of(context).ink, child: Stack(children: [
       const PositionedDirectional(top: 0, bottom: 0, end: -20, width: 156, child: RiwaqArch()),
       Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('رِواق الاستماع  /  غِراس', style: TextStyle(color: Riwaq.sand, fontSize: 12, fontWeight: FontWeight.w600)),
+        const Text('رِواق الاستماع  /  غراس', style: TextStyle(color: Riwaq.sand, fontSize: 12, fontWeight: FontWeight.w600)),
         const SizedBox(height: 18),
         const Text('للقلب\nنصيبٌ من يومك', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.2, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),

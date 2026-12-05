@@ -102,10 +102,10 @@ class _GhirasSettingsPageState extends State<GhirasSettingsPage> {
       const SizedBox(height: 22),
       Text('عن غراس', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
-      Card(child: ListTile(leading: const Icon(Icons.description_outlined), title: const Text('تراخيص المصادر المفتوحة'), onTap: () => showLicensePage(context: context, applicationName: 'غِراس'))),
+      Card(child: ListTile(leading: const Icon(Icons.description_outlined), title: const Text('تراخيص المصادر المفتوحة'), onTap: () => showLicensePage(context: context, applicationName: 'غراس'))),
       const Card(child: Padding(padding: EdgeInsets.all(18), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('غِراس', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          Text('غراس', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           SizedBox(height: 8),
           Text('مكتبة صوتية إيمانية بلا إعلانات أو موسيقى أو مقابل.'),
           SizedBox(height: 8),

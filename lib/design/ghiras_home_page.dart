@@ -95,7 +95,7 @@ class GhirasHomePage extends StatelessWidget {
           ]),
         ],
         const SizedBox(height: 24),
-        GhirasSection(title: 'مجالات غِراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: onExplore),
+        GhirasSection(title: 'مجالات غراس', subtitle: 'أبواب للخير والمعرفة', action: 'استكشف', onAction: onExplore),
         const SizedBox(height: 12),
         GhirasCategories(compact: true, onSelected: onCategory),
         const SizedBox(height: 20),
@@ -111,7 +111,7 @@ class GhirasHomePage extends StatelessWidget {
           GhirasEmpty(onImport: ready ? onPublicCatalog : null),
         ],
         const SizedBox(height: 24),
-        Center(child: Text('غِراس  /  رِواق الاستماع', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
+        Center(child: Text('غراس  /  رِواق الاستماع', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
       ],
     );
   }

@@ -68,7 +68,7 @@ class _GhirasAppState extends State<GhirasApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'غِراس',
+    title: 'غراس',
     debugShowCheckedModeBanner: false,
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar')],
@@ -537,7 +537,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           ? active.setAudioSource(AudioSource.uri(
               uri,
               tag: MediaItem(id: episode.id, title: episode.title,
-                artist: episode.speaker.isEmpty ? 'غِراس' : episode.speaker,
+                artist: episode.speaker.isEmpty ? 'غراس' : episode.speaker,
                 album: remote ? 'مكتبة غراس العامة' : episode.category.isEmpty ? 'مكتبتي' : episode.category),
             ))
           : remote ? active.setUrl(episode.path) : active.setFilePath(episode.path)).timeout(_loadLimit);
@@ -836,9 +836,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             colors: focusMode ? [palette.night, const Color(0xFF090F18)] : [palette.darkTile, palette.ink, palette.night],
           )), child: SafeArea(top: false, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: LayoutBuilder(builder: (context, constraints) {
+              final panel = _PlayerPanel(key: ValueKey(episode.id), player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode);
+              return Column(children: [
+                Expanded(child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
                 AnimatedSwitcher(
                   duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
                   child: focusMode
@@ -863,7 +866,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 18),
                 if (!focusMode && episode.category.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(episode.category, style: const TextStyle(color: Riwaq.sand, fontSize: 13))),
-                _PlayerPanel(key: ValueKey(episode.id), player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
+ 
                 if (_queue.active && _queue.position(episode.id) >= 0) ...[
                   const SizedBox(height: 8),
                   Text('${_queue.name} · ${_queue.position(episode.id) + 1}/${_queue.length}', style: const TextStyle(color: _gold)),
@@ -881,8 +884,20 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                     }, icon: const Icon(Icons.menu_book_outlined), label: const Text('فوائد الحلقة')),
                   ]),
                 OutlinedButton.icon(style: OutlinedButton.styleFrom(foregroundColor: _gold), onPressed: _showSleepTimer, icon: const Icon(Icons.bedtime_outlined), label: const Text('مؤقت النوم')),
-              ]),
-            ),
+                  ]),
+                )),
+                // Reserve space for the controls independently of the scrollable artwork.
+                // On very short screens or large text, the panel can scroll within its
+                // own bounds without moving the controls area off the page.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: constraints.maxHeight * .85),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                    child: panel,
+                  ),
+                ),
+              ]);
+            }),
           )))),
         );
       })),
@@ -902,7 +917,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         title: Row(children: [
           Icon(Icons.spa_outlined, color: GhirasTheme.ink(context), size: 30),
           const SizedBox(width: 8),
-          Text('غِراس', style: TextStyle(fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
+          Text('غراس', style: TextStyle(fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
         ]),
         actions: [
           IconButton(tooltip: 'الإعدادات', onPressed: _busy || !_storeReady ? null : _showSettings, icon: const Icon(Icons.settings_outlined)),
@@ -971,8 +986,8 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    if (_current != null && _player != null)
-                      _MiniPlayer(player: _player!, episode: _current!, onPlay: () => _play(_player!), onExpand: _showPlayer, onClose: _closePlayback),
+                    if (wide && _current != null && _player != null)
+                      _buildMiniPlayer(),
                   ],
                 ),
               ),
@@ -982,9 +997,17 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: _desktopLayout(context)
           ? null
-          : GhirasNavigation(index: _tab, onSelected: _selectTab, destinations: destinations),
+          : Column(mainAxisSize: MainAxisSize.min, children: [
+              if (_current != null && _player != null) _buildMiniPlayer(),
+              GhirasNavigation(index: _tab, onSelected: _selectTab, destinations: destinations),
+            ]),
     );
   }
+
+  Widget _buildMiniPlayer() => _MiniPlayer(
+    player: _player!, episode: _current!, onPlay: () => _play(_player!),
+    onExpand: _showPlayer, onClose: _closePlayback,
+  );
 
   void _openCategory(String category) {
     if (PublicCatalog.configuredUrl.isNotEmpty) {
@@ -1167,7 +1190,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
     key: const PageStorageKey('explore-scroll'),
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
     children: [
-      Text('استكشف غِراس', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
+      Text('استكشف غراس', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
       const Text('تصفّح أبواب الخير بحسب ما يحتاجه قلبك.'),
       const SizedBox(height: 14),

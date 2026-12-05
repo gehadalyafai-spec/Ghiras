@@ -37,6 +37,14 @@ foreach ($relative in $files) {
     if (-not (Test-Path -LiteralPath $to)) { Copy-Item -LiteralPath $from -Destination $to }
 }
 $changed = $false
+# Use code points so Windows PowerShell 5.1 reads the script safely without a BOM.
+$displayName = -join ([char[]]@(0x063A,0x0631,0x0627,0x0633))
+if ($app.GetAttribute('label',$ns) -ne $displayName) {
+    $attr = $doc.CreateAttribute('android','label',$ns)
+    $attr.Value = $displayName
+    [void]$app.Attributes.SetNamedItem($attr)
+    $changed = $true
+}
 foreach ($name in @('icon','roundIcon')) {
     if ($app.GetAttribute($name,$ns) -ne '@mipmap/ghiras_launcher') {
         $attr = $doc.CreateAttribute('android',$name,$ns)
@@ -56,4 +64,4 @@ if ($changed) {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
     }
 }
-Write-Host 'Ghiras launcher configured (legacy, adaptive and themed Android icons).'
+Write-Host 'Ghiras launcher configured (Arabic display name, legacy, adaptive and themed Android icons).'

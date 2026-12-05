@@ -24,7 +24,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(GhirasApp(libraryStore: EmptyStore()));
     await tester.pumpAndSettle();
-    expect(find.text('غِراس'), findsOneWidget);
+    expect(find.text('غراس'), findsOneWidget);
     expect(find.byTooltip('إضافة ملفات محلية'), findsNothing);
     expect(find.text('للقلب\nنصيبٌ من يومك'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-1')));
@@ -41,7 +41,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-3')));
     await tester.pumpAndSettle();
-    expect(find.text('استكشف غِراس'), findsOneWidget);
+    expect(find.text('استكشف غراس'), findsOneWidget);
     expect(find.text('حياة القلب'), findsOneWidget);
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
