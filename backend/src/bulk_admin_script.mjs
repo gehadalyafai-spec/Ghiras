@@ -76,7 +76,7 @@ byId('bulkFiles').onchange=()=>{
 function uploadBulkFile(row){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('PUT','/admin/api/upload/'+row.extension);
-    xhr.setRequestHeader('Authorization','Bearer '+token.value.trim());
+    setUploadAuth(xhr);
     xhr.setRequestHeader('Content-Type',row.mime);
     xhr.setRequestHeader('X-Ghiras-Upload-Size',String(row.file.size));
     xhr.timeout=180000;
@@ -94,7 +94,7 @@ function uploadBulkFile(row){
 }
 byId('bulkStart').onclick=()=>{
   if(busy)return;
-  if(!token.value.trim()){bulkReport('أدخل مفتاح الإدارة واتصل أولًا.');return;}
+  if(!hasAdminSession()){bulkReport('أدخل مفتاح الإدارة واتصل أولًا.');return;}
   const common={speaker:byId('bulkSpeaker').value.trim(),category:byId('bulkCategory').value,series:byId('bulkSeries').value.trim()};
   bulkStop=false;byId('bulkPanel').classList.add('bulk-running');
   perform(async()=>{

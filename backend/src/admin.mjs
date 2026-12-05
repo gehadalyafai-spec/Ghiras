@@ -34,6 +34,10 @@ dialog{width:min(460px,calc(100% - 32px));border:1px solid #bdcfc1;border-radius
 </main>
 <script>
 const byId=id=>document.getElementById(id), token=byId('token'), message=byId('message'), form=byId('draft'), items=byId('items'), stats=byId('stats');
+const accessMode=token.dataset.auth==='access';
+const hasAdminSession=()=>accessMode||!!token.value.trim();
+const adminAuthHeaders=()=>accessMode?{}:{Authorization:'Bearer '+token.value.trim()};
+function setUploadAuth(xhr){if(!accessMode)xhr.setRequestHeader('Authorization','Bearer '+token.value.trim());}
 const flags=['rights_approved','music_free','ads_free','reviewed','download_allowed'];
 const fields=['id','title','speaker','description','duration_seconds','audio_key','source_url','rights_reference','category_id','series_title','series_number','revision'];
 const labels={draft:'مسودة',published:'منشورة',withdrawn:'مسحوبة'};
@@ -73,7 +77,7 @@ async function api(path,data){
   let r,j;
   try{
     r=await fetch('/admin/api/'+path,{method:data===undefined?'GET':'POST',
-      headers:{Authorization:'Bearer '+token.value.trim(),'Content-Type':'application/json'},
+      headers:{...adminAuthHeaders(),'Content-Type':'application/json'},
       body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',
       signal:AbortSignal.timeout(data===undefined?30000:60000)});
     try{j=await r.json();}catch(e){
@@ -133,12 +137,12 @@ async function perform(task,{readOnly=false}={}){
     if(failures.length)message.textContent+=(message.textContent?' — ':'')+'تنبيه واجهة: '+failures.join('، ');
   }
 }
-byId('load').onclick=()=>perform(async()=>{if(!token.value.trim())throw Error('أدخل مفتاح الإدارة أولًا.');message.textContent='جارٍ التحقق من مفتاح الإدارة...';await api('ping');page=1;await refresh();},{readOnly:true});
+byId('load').onclick=()=>perform(async()=>{if(!hasAdminSession())throw Error('أدخل مفتاح الإدارة أولًا.');message.textContent=accessMode?'جارٍ التحقق من جلسة الدخول...':'جارٍ التحقق من مفتاح الإدارة...';await api('ping');page=1;await refresh();},{readOnly:true});
 byId('filter').onclick=()=>perform(async()=>{page=1;await refresh();});
 byId('prev').onclick=()=>perform(async()=>{page=Math.max(1,page-1);await refresh();});
 byId('next').onclick=()=>perform(async()=>{if(next!=null){page=next;await refresh();}});
 byId('newDraft').onclick=()=>{if(!busy&&discardLargeUpload())fresh();};
-byId('logout').onclick=()=>{if(busy)return;if(bulkRows.some(row=>!row.saved&&row.key)&&!confirm('توجد ملفات مرفوعة لم يكتمل حفظ مسوداتها. إنهاء الجلسة لا يحذفها. متابعة؟'))return;if(!discardLargeUpload())return;bulkRows=[];renderBulk();bulkReport('');resetDirectorySession();resetCover();token.value='';items.replaceChildren();stats.replaceChildren();fresh();page=1;next=null;message.textContent='تم إنهاء الجلسة';controls();};
+byId('logout').onclick=()=>{if(busy)return;if(bulkRows.some(row=>!row.saved&&row.key)&&!confirm('توجد ملفات مرفوعة لم يكتمل حفظ مسوداتها. إنهاء الجلسة لا يحذفها. متابعة؟'))return;if(!discardLargeUpload())return;if(accessMode){location.assign('/cdn-cgi/access/logout');return;}bulkRows=[];renderBulk();bulkReport('');resetDirectorySession();resetCover();token.value='';items.replaceChildren();stats.replaceChildren();fresh();page=1;next=null;message.textContent='تم إنهاء الجلسة';controls();};
 byId('audioFile').onchange=()=>{
   const file=byId('audioFile').files[0];
   if(!file)return;
@@ -160,7 +164,7 @@ byId('previewStored').onclick=()=>perform(async()=>{
   if(!editingId)return;
   try{
     byId('previewInfo').textContent='جارٍ جلب التسجيل المحفوظ...';
-    const r=await fetch('/admin/api/preview/'+encodeURIComponent(editingId),{headers:{Authorization:'Bearer '+token.value.trim()},cache:'no-store',signal:AbortSignal.timeout(120000)});
+    const r=await fetch('/admin/api/preview/'+encodeURIComponent(editingId),{headers:adminAuthHeaders(),cache:'no-store',signal:AbortSignal.timeout(120000)});
     if(!r.ok)throw Error(apiError(await r.json(),r.status));
     const blob=await r.blob();
     if(blob.size<1||blob.size>25*1024*1024)throw Error('حجم التسجيل غير صالح للمعاينة.');
@@ -176,9 +180,9 @@ byId('upload').onclick=()=>{if(busy)return;uploadStatus('جارٍ تجهيز ا�
   if(!Object.hasOwn(types,ext))throw Error('صيغة الملف غير مدعومة.');
   if(file.size<1)throw Error('الملف فارغ.');
   if(file.size>LARGE_AUDIO_LIMIT)throw Error('حجم الملف '+(file.size/1048576).toFixed(2)+' MiB؛ الحد المسموح 200 MiB.');
-  if(!token.value.trim())throw Error('أدخل مفتاح الإدارة أعلى الصفحة أولًا.');
+  if(!hasAdminSession())throw Error('أدخل مفتاح الإدارة أعلى الصفحة أولًا.');
   progress.hidden=false;progress.value=0;uploadStatus('جارٍ رفع الملف...');
-    const result=file.size>25*1024*1024?await uploadLargeAudio(file,ext,progress):await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('PUT','/admin/api/upload/'+ext);xhr.setRequestHeader('Authorization','Bearer '+token.value.trim());xhr.setRequestHeader('Content-Type',types[ext]);xhr.setRequestHeader('X-Ghiras-Upload-Size',String(file.size));xhr.timeout=180000;xhr.upload.onprogress=e=>{if(e.lengthComputable){progress.value=e.loaded/e.total*100;uploadStatus('جارٍ الرفع: '+Math.round(progress.value)+'%');}};xhr.onload=()=>{try{let data;try{data=JSON.parse(xhr.responseText);}catch{throw Error('استجابة غير متوقعة من الخادم (HTTP '+xhr.status+').');}if(xhr.status!==201)throw Error(uploadError(data.error,xhr.status));if(typeof data.audio_key!=='string'||!data.audio_key)throw Error('لم يرجع الخادم مفتاح الملف.');resolve(data);}catch(e){reject(e);}};xhr.onerror=()=>reject(Error('تعذر الرفع'));xhr.ontimeout=()=>reject(Error('انتهت مهلة الرفع'));xhr.send(file);});
+    const result=file.size>25*1024*1024?await uploadLargeAudio(file,ext,progress):await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('PUT','/admin/api/upload/'+ext);setUploadAuth(xhr);xhr.setRequestHeader('Content-Type',types[ext]);xhr.setRequestHeader('X-Ghiras-Upload-Size',String(file.size));xhr.timeout=180000;xhr.upload.onprogress=e=>{if(e.lengthComputable){progress.value=e.loaded/e.total*100;uploadStatus('جارٍ الرفع: '+Math.round(progress.value)+'%');}};xhr.onload=()=>{try{let data;try{data=JSON.parse(xhr.responseText);}catch{throw Error('استجابة غير متوقعة من الخادم (HTTP '+xhr.status+').');}if(xhr.status!==201)throw Error(uploadError(data.error,xhr.status));if(typeof data.audio_key!=='string'||!data.audio_key)throw Error('لم يرجع الخادم مفتاح الملف.');resolve(data);}catch(e){reject(e);}};xhr.onerror=()=>reject(Error('تعذر الرفع'));xhr.ontimeout=()=>reject(Error('انتهت مهلة الرفع'));xhr.send(file);});
     form.elements.audio_key.value=result.audio_key;for(const name of flags)form.elements[name].checked=false;form.elements.rights_reference.value='';uploadStatus('تم الرفع بنجاح. راجع التسجيل ثم احفظ المسودة. لم يُنشر.');message.textContent='تم رفع الملف';
   }catch(e){uploadStatus(String(e.message||e)+(largeUpload?' — اضغط رفع لاستكمال الجلسة.':''),true);throw e;}finally{progress.hidden=true;}
 }).then(()=>{if(!form.elements.audio_key.value&&byId('uploadInfo').textContent==='جارٍ تجهيز الرفع...')uploadStatus(message.textContent,true);});};
@@ -211,4 +215,8 @@ ${multipartAdminScript}
 fresh();
 const initializationFailures=controls();
 if(initializationFailures.length)message.textContent='تعذر تجهيز بعض أقسام اللوحة: '+initializationFailures.join('، ');
+if(accessMode)byId('load').onclick();
 </script></html>`;
+
+// A server-selected presentation mode, never a client authentication decision.
+export const accessAdminHtml=adminHtml.replace('<label>مفتاح الإدارة <input id="token" type="password" autocomplete="off"></label>','<input id="token" type="hidden" data-auth="access"><span>جلسة إدارة آمنة عبر البريد الإلكتروني</span>').replace('id="load">اتصال وتحديث','id="load">تحديث المكتبة').replace('id="logout">إنهاء الجلسة','id="logout">تسجيل الخروج');

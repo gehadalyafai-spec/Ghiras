@@ -12,7 +12,7 @@ function discardLargeUpload(){
   resetLargeUpload();return true;
 }
 async function largeRequest(action,state,body,method='POST',number){
-  const headers={Authorization:'Bearer '+token.value.trim(),'Content-Type':method==='PUT'?'application/octet-stream':'application/json'};
+  const headers={...adminAuthHeaders(),'Content-Type':method==='PUT'?'application/octet-stream':'application/json'};
   if(state)headers['X-Ghiras-Upload-Session']=state.session;
   const path='/admin/api/multipart/'+action+(number===undefined?'':'?number='+number);
   const r=await fetch(path,{method,headers,body:method==='PUT'?body:JSON.stringify(body||{}),

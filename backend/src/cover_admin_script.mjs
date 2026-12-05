@@ -47,7 +47,7 @@ byId('coverSave').onclick=()=>perform(async()=>{
   if(!coverTarget||!coverBlob||!byId('coverRights').checked)return;
   try{
     const r=await fetch('/admin/api/cover/'+encodeURIComponent(coverTarget.id),{method:'PUT',
-      headers:{Authorization:'Bearer '+token.value.trim(),'Content-Type':'image/jpeg','X-Ghiras-Revision':coverTarget.revision||'','X-Ghiras-Cover-Rights':'confirmed'},
+      headers:{...adminAuthHeaders(),'Content-Type':'image/jpeg','X-Ghiras-Revision':coverTarget.revision||'','X-Ghiras-Cover-Rights':'confirmed'},
       body:coverBlob,signal:AbortSignal.timeout(60000)});
     const data=await r.json();if(!r.ok)throw Error(apiError(data,r.status));
     resetCover();showPanel('libraryPanel');await refresh();message.textContent='تم حفظ الغلاف.';
