@@ -78,6 +78,45 @@ if ($null -eq $receiver) {
 }
 Set-AndroidAttr $receiver 'exported' 'true'
 Ensure-Action $receiver 'android.intent.action.MEDIA_BUTTON'
+# Preserve dynamically resolved notification resources in release builds.
+$res = Join-Path $root 'android\app\src\main\res'
+$iconDir = Join-Path $res 'drawable'
+$keepDir = Join-Path $res 'raw'
+$iconPath = Join-Path $iconDir 'ghiras_media_notification.xml'
+$keepPath = Join-Path $keepDir 'org.ghiras.media.keep.xml'
+$icon = @'
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2 L8.5,7 L12,10.5 L15.5,7 Z M2,10 C2,17 6,21 12,22 C18,21 22,17 22,10 C17,10 14,13 12,17 C10,13 7,10 2,10 Z"/>
+</vector>
+'@
+$keep = @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ghiras_media_notification,@drawable/audio_service_*" />
+'@
+# Refuse to overwrite customized resources.
+$mediaResources = @(@{Path=$iconPath;Content=$icon}, @{Path=$keepPath;Content=$keep})
+foreach ($resource in $mediaResources) {
+    if (Test-Path -LiteralPath $resource.Path) {
+        $existing = [IO.File]::ReadAllText($resource.Path)
+        if (($existing.Trim() -replace '\r','') -ne ($resource.Content.Trim() -replace '\r','')) {
+            throw "Customized media resource $($resource.Path). Review manually."
+        }
+    }
+}
+foreach ($dir in @($iconDir,$keepDir)) {
+    [void](New-Item -ItemType Directory -Path $dir -Force)
+}
+foreach ($resource in $mediaResources) {
+    if (-not (Test-Path -LiteralPath $resource.Path)) {
+        [IO.File]::WriteAllText($resource.Path, $resource.Content, [System.Text.UTF8Encoding]::new($false))
+    }
+}
+
 $backup = "$path.ghiras-backup"
 if (-not (Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $path -Destination $backup }
 $temp = "$path.ghiras-tmp"
@@ -87,4 +126,4 @@ try {
 } finally {
     if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force }
 }
-Write-Host 'Android media service configured. Original manifest backup retained.'
+Write-Host 'Android media service and release notification resources configured. Original manifest backup retained.'

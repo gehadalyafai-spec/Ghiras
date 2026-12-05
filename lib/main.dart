@@ -39,11 +39,16 @@ Future<void> main() async {
     await JustAudioBackground.init(
       androidNotificationChannelId: 'org.ghiras.ghiras.audio',
       androidNotificationChannelName: 'استماع غراس',
+      androidNotificationChannelDescription: 'التحكم في التسجيل الحالي من الإشعارات وشاشة القفل',
+      androidNotificationIcon: 'drawable/ghiras_media_notification',
+      notificationColor: _pine,
       androidNotificationOngoing: true,
+      androidStopForegroundOnPause: false,
       rewindInterval: const Duration(seconds: 10),
       fastForwardInterval: const Duration(seconds: 30),
     );
     _backgroundActive = true;
+    debugPrint('[Ghiras/media] Background media controls initialized');
   }
   await GhirasFonts.load();
   runApp(const GhirasApp());
