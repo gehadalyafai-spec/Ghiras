@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/app_preferences.dart';
 import 'ghiras_theme.dart';
 import 'ghiras_fonts.dart';
+import 'ghiras_palette.dart';
 
 class GhirasSettingsPage extends StatefulWidget {
   const GhirasSettingsPage({super.key, required this.preferences, required this.onChanged,
@@ -51,11 +52,40 @@ class _GhirasSettingsPageState extends State<GhirasSettingsPage> {
         value: _value.reduceMotion,
         onChanged: (enabled) => _change(_value.copyWith(reduceMotion: enabled)),
       )),
-      Card(child: ListTile(
-        leading: const Icon(Icons.text_fields),
-        title: const Text('الخط العربي'),
-        subtitle: Text(GhirasFonts.available ? 'تجوال — مضمّن ويعمل دون إنترنت' : 'خط النظام — لم تُجهّز ملفات تجوال بعد'),
-      )),
+      const SizedBox(height: 20),
+      Text('الهوية اللونية', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final entry in GhirasColors.palettes.entries)
+          SizedBox(width: 146, child: Card(child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => _change(_value.copyWith(palette: entry.key)),
+            child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                for (final color in [entry.value.ink, entry.value.paper, entry.value.accent, entry.value.gold])
+                  Expanded(child: Container(height: 30, color: color)),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(child: Text(GhirasColors.label(entry.key))),
+                if (_value.palette == entry.key) const Icon(Icons.check_circle, size: 18),
+              ]),
+            ])),
+          ))),
+      ]),
+      const SizedBox(height: 20),
+      Text('الخط العربي', style: Theme.of(context).textTheme.titleLarge),
+      const Text('اختر الخط وشاهد معاينته. تعمل الخطوط المضمّنة دون إنترنت.'),
+      const SizedBox(height: 8),
+      for (final font in GhirasFont.values)
+        Card(child: ListTile(
+          enabled: GhirasFonts.isAvailable(font),
+          title: Text(GhirasFonts.label(font), style: TextStyle(fontFamily: GhirasFonts.familyFor(font), fontWeight: FontWeight.bold)),
+          subtitle: Text(GhirasFonts.isAvailable(font) ? 'للقلب نصيبٌ من يومك' : 'غير مضمّن في هذا الإصدار', style: TextStyle(fontFamily: GhirasFonts.familyFor(font), fontSize: 17)),
+          trailing: _value.font == font && GhirasFonts.isAvailable(font) ? const Icon(Icons.check_circle) : null,
+          onTap: GhirasFonts.isAvailable(font) ? () => _change(_value.copyWith(font: font)) : null,
+        )),
+      TextButton.icon(onPressed: () => _change(const AppPreferences()), icon: const Icon(Icons.restart_alt), label: const Text('استعادة الإعدادات الأصلية')),
       const SizedBox(height: 22),
       Text('الاستماع والاتصال', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'ghiras_theme.dart';
 import 'riwaq.dart';
+import 'ghiras_palette.dart';
 
 const _gold = Riwaq.sand;
 
@@ -112,13 +113,13 @@ class _CoverPainter extends CustomPainter {
 }
 
 class GhirasHero extends StatelessWidget {
-  const GhirasHero({super.key, required this.onImport, this.actionLabel = 'أضف صوتية'});
+  const GhirasHero({super.key, required this.onImport, this.actionLabel = 'استكشف غراس'});
   final VoidCallback? onImport;
   final String actionLabel;
   @override
   Widget build(BuildContext context) => Riwaq.enter(context, ClipRRect(
     borderRadius: const BorderRadiusDirectional.only(topStart: Radius.circular(8), topEnd: Radius.circular(40), bottomStart: Radius.circular(8), bottomEnd: Radius.circular(8)),
-    child: Material(color: Riwaq.ink, child: Stack(children: [
+    child: Material(color: GhirasColors.of(context).ink, child: Stack(children: [
       const PositionedDirectional(top: 0, bottom: 0, end: -20, width: 156, child: RiwaqArch()),
       Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('رِواق الاستماع  /  غِراس', style: TextStyle(color: Riwaq.sand, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -128,7 +129,7 @@ class GhirasHero extends StatelessWidget {
         const Text('اختر مجلسًا يقرّبك من الله.', style: TextStyle(color: Color(0xFFD5DEE2), fontSize: 14)),
         const SizedBox(height: 20),
         FilledButton.icon(onPressed: onImport, icon: const Icon(Icons.arrow_back),
-          style: FilledButton.styleFrom(backgroundColor: Riwaq.sand, foregroundColor: Riwaq.ink),
+          style: FilledButton.styleFrom(backgroundColor: GhirasColors.of(context).gold, foregroundColor: GhirasColors.of(context).ink),
           label: Text(actionLabel)),
       ])),
     ])),
@@ -195,7 +196,7 @@ class GhirasCategories extends StatelessWidget {
     return Wrap(spacing: 12, runSpacing: 12, children: [
       for (final (index, entry) in items.indexed)
         SizedBox(width: index == 0 ? bounds.maxWidth : width, child: Material(
-          color: index == 0 ? Riwaq.ink : GhirasTheme.tile(context),
+          color: index == 0 ? GhirasColors.of(context).ink : GhirasTheme.tile(context),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: index == 0 ? Colors.transparent : Theme.of(context).dividerColor)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(onTap: () {
@@ -231,9 +232,9 @@ class GhirasEmpty extends StatelessWidget {
       const SizedBox(height: 12),
       Text('ابدأ مجلسك الأول', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
       const SizedBox(height: 8),
-      const Text('أضف ملفًا صوتيًا تملك حق استخدامه لتجربة المشغل.'),
+      const Text('تصفّح المكتبة العامة ونزّل التسجيلات المتاحة للاستماع دون إنترنت.'),
       const SizedBox(height: 12),
-      OutlinedButton.icon(onPressed: onImport, icon: const Icon(Icons.add), label: const Text('إضافة ملفات')),
+      OutlinedButton.icon(onPressed: onImport, icon: const Icon(Icons.headphones), label: const Text('تصفح المكتبة العامة')),
     ]),
   );
 }

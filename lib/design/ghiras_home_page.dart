@@ -5,11 +5,12 @@ import '../data/library_store.dart';
 import 'ghiras_design.dart';
 import 'ghiras_theme.dart';
 import 'riwaq.dart';
+import 'ghiras_palette.dart';
 
 class GhirasHomePage extends StatelessWidget {
   const GhirasHomePage({super.key, required this.feed, required this.ready,
     required this.favoriteCount, required this.noteCount, required this.listCount,
-    required this.resumePosition, required this.onImport, required this.onOpen,
+    required this.resumePosition, required this.onOpen,
     required this.onCategory, required this.onLibrary, required this.onFavorites,
     required this.onDownloads, required this.onNotes, required this.onLists,
     required this.onExplore, required this.onPublicCatalog, required this.onSeriesDirectory,
@@ -18,7 +19,7 @@ class GhirasHomePage extends StatelessWidget {
   final HomeFeed feed;
   final bool ready, catalogConfigured;
   final int favoriteCount, noteCount, listCount, resumePosition;
-  final VoidCallback onImport, onLibrary, onFavorites, onDownloads, onNotes, onLists,
+  final VoidCallback onLibrary, onFavorites, onDownloads, onNotes, onLists,
       onExplore, onPublicCatalog, onSeriesDirectory;
   final ValueChanged<LocalEpisode> onOpen;
   final ValueChanged<String> onCategory;
@@ -38,7 +39,6 @@ class GhirasHomePage extends StatelessWidget {
             Text('مساحة للروح', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12)),
             Text('رِواقك اليوم', style: TextStyle(color: GhirasTheme.ink(context), fontSize: 32, fontWeight: FontWeight.w800)),
           ])),
-          IconButton.filledTonal(tooltip: 'إضافة صوتية إلى مكتبتي', onPressed: ready ? onImport : null, icon: const Icon(Icons.add)),
         ]),
         const SizedBox(height: 12),
         if (catalogConfigured) ...[
@@ -48,8 +48,8 @@ class GhirasHomePage extends StatelessWidget {
         if (resume != null)
           _ResumeCard(episode: resume, positionMs: resumePosition, onTap: ready ? () => onOpen(resume) : null)
         else if (!catalogConfigured)
-          GhirasHero(actionLabel: hasLibrary ? 'تصفح مكتبتي' : 'أضف صوتية',
-            onImport: ready ? (hasLibrary ? onLibrary : onImport) : null),
+          GhirasHero(actionLabel: hasLibrary ? 'تصفح مكتبتي' : 'استكشف غراس',
+            onImport: ready ? (hasLibrary ? onLibrary : onExplore) : null),
         const SizedBox(height: 20),
         _QuickActions(actions: [
           (Icons.favorite_border, 'المفضلة', favoriteCount, onFavorites),
@@ -71,7 +71,7 @@ class GhirasHomePage extends StatelessWidget {
         ],
         if (feed.latest.isNotEmpty) ...[
           const SizedBox(height: 22),
-          GhirasSection(title: 'أضيفت حديثًا', subtitle: 'آخر ما أضفته إلى مكتبتك', action: 'المكتبة', onAction: onLibrary),
+          GhirasSection(title: 'أضيفت حديثًا', subtitle: 'آخر التسجيلات المحفوظة على جهازك', action: 'المكتبة', onAction: onLibrary),
           const SizedBox(height: 12),
           _CoverShelf(items: [
             for (final episode in feed.latest) _ShelfItem(
@@ -108,7 +108,7 @@ class GhirasHomePage extends StatelessWidget {
         )),
         if (!hasLibrary) ...[
           const SizedBox(height: 12),
-          GhirasEmpty(onImport: ready ? onImport : null),
+          GhirasEmpty(onImport: ready ? onPublicCatalog : null),
         ],
         const SizedBox(height: 24),
         Center(child: Text('غِراس  /  رِواق الاستماع', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
@@ -132,7 +132,7 @@ class _ResumeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: GhirasTheme.forest, borderRadius: BorderRadius.circular(Riwaq.radius), clipBehavior: Clip.antiAlias,
+    color: GhirasColors.of(context).ink, borderRadius: BorderRadius.circular(Riwaq.radius), clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
       child: Padding(padding: const EdgeInsets.all(18), child: Column(

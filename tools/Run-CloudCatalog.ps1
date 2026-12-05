@@ -15,6 +15,8 @@ try {
     & node tools/catalog_smoke.mjs $origin
     if ($LASTEXITCODE -ne 0) { throw 'Cloud catalog smoke check failed. No app build started.' }
 } finally { Pop-Location }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Setup-Fonts.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Font setup failed. Verify network access and retry.' }
 & cmd.exe /d /c Setup-Project.cmd
 if ($LASTEXITCODE -ne 0) { throw 'Flutter setup failed.' }
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Enable-AndroidAudio.ps1')

@@ -9,5 +9,10 @@ void main() {
     final restored = AppPreferences.fromJson(prefs.toJson());
     expect(restored.appearance, GhirasAppearance.dark);
     expect(restored.reduceMotion, isTrue);
+    final selected = AppPreferences.fromJson(const AppPreferences(palette: GhirasPalette.ocean, font: GhirasFont.amiri).toJson());
+    expect(selected.palette, GhirasPalette.ocean);
+    expect(selected.font, GhirasFont.amiri);
+    expect(AppPreferences.fromJson({'palette': 'invalid', 'font': 'invalid'}).palette, GhirasPalette.riwaq);
+    expect(AppPreferences.fromJson({'font': 'invalid'}).font, GhirasFont.tajawal);
   });
 }

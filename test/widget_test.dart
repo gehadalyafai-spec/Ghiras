@@ -25,6 +25,7 @@ void main() {
     await tester.pumpWidget(GhirasApp(libraryStore: EmptyStore()));
     await tester.pumpAndSettle();
     expect(find.text('غِراس'), findsOneWidget);
+    expect(find.byTooltip('إضافة ملفات محلية'), findsNothing);
     expect(find.text('للقلب\nنصيبٌ من يومك'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-1')));
     await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import '../data/app_preferences.dart';
 import 'ghiras_fonts.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'riwaq.dart';
+import 'ghiras_palette.dart';
 
 class GhirasTheme {
   static const forest = Riwaq.ink;
@@ -19,30 +20,32 @@ class GhirasTheme {
   };
 
   static bool dark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
-  static Color ink(BuildContext context) => dark(context) ? const Color(0xFFF5EBDD) : forest;
+  static Color ink(BuildContext context) => dark(context) ? const Color(0xFFF5EBDD) : GhirasColors.of(context).ink;
   static Color muted(BuildContext context) => dark(context) ? const Color(0xFFBAC6D1) : const Color(0xFF59636B);
-  static Color tile(BuildContext context) => dark(context) ? const Color(0xFF202F3D) : Colors.white;
-  static Color accentTile(BuildContext context) => dark(context) ? const Color(0xFF304453) : const Color(0xFFE9E0D1);
+  static Color tile(BuildContext context) => dark(context) ? GhirasColors.of(context).darkTile : Colors.white;
+  static Color accentTile(BuildContext context) => dark(context) ? GhirasColors.of(context).darkTile : GhirasColors.of(context).lightTile;
 
-  static ThemeData build(Brightness brightness) {
+  static ThemeData build(Brightness brightness, {AppPreferences preferences = const AppPreferences()}) {
+    final colors = GhirasColors.palettes[preferences.palette]!;
     final isDark = brightness == Brightness.dark;
-    final background = isDark ? night : paper;
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF416B6B), brightness: brightness, surface: background);
-    final font = GhirasFonts.available ? GhirasFonts.family : null;
+    final background = isDark ? colors.night : colors.paper;
+    final scheme = ColorScheme.fromSeed(seedColor: colors.accent, brightness: brightness, surface: background);
+    final font = GhirasFonts.familyFor(preferences.font);
     final foundation = isDark
       ? FlexThemeData.dark(colorScheme: scheme, fontFamily: font)
       : FlexThemeData.light(colorScheme: scheme, fontFamily: font);
     final base = foundation.copyWith(
+      extensions: [colors],
       scaffoldBackgroundColor: background,
       appBarTheme: AppBarTheme(backgroundColor: background, foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent, centerTitle: false, elevation: 0),
       dividerTheme: DividerThemeData(color: isDark ? const Color(0xFF344657) : const Color(0xFFE5E3D9)),
       inputDecorationTheme: InputDecorationTheme(
-        filled: true, fillColor: isDark ? const Color(0xFF202F3D) : Colors.white,
+        filled: true, fillColor: isDark ? colors.darkTile : Colors.white,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(Riwaq.radius), borderSide: BorderSide.none),
       ),
       cardTheme: CardThemeData(
-        color: isDark ? const Color(0xFF202F3D) : Colors.white, elevation: 0,
+        color: isDark ? colors.darkTile : Colors.white, elevation: 0,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Riwaq.radius)),
       ),
@@ -53,7 +56,7 @@ class GhirasTheme {
         TargetPlatform.iOS: cupertino.CupertinoPageTransitionsBuilder(),
       }),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark ? const Color(0xFF202F3D) : const Color(0xFFF0E9DB),
+        backgroundColor: isDark ? colors.darkTile : colors.lightTile,
         indicatorColor: scheme.primaryContainer, elevation: 0,
         labelTextStyle: WidgetStatePropertyAll(TextStyle(
           fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface)),

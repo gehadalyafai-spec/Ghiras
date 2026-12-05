@@ -19,7 +19,7 @@ void main() {
       home: Scaffold(body: Directionality(textDirection: TextDirection.rtl,
         child: GhirasHomePage(feed: HomeFeed([a, b], ['a']), ready: true,
           favoriteCount: 1, noteCount: 2, listCount: 0, resumePosition: 62000,
-          catalogConfigured: false, onImport: noop, onOpen: (e) => action = e.id,
+          catalogConfigured: false, onOpen: (e) => action = e.id,
           onCategory: (_) {}, onLibrary: noop, onFavorites: () => action = 'favorites',
           onDownloads: noop, onNotes: noop, onLists: noop, onExplore: noop,
           onPublicCatalog: noop, onSeriesDirectory: noop, onPlaySeries: (_) {},

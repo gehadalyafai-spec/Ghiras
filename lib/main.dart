@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'design/riwaq.dart';
+import 'design/ghiras_palette.dart';
 import 'data/library_store.dart';
 import 'data/library_directory.dart';
 import 'data/home_feed.dart';
@@ -21,7 +22,6 @@ import 'design/public_catalog_page.dart';
 import 'design/listening_seek_bar.dart';
 import 'package:animations/animations.dart';
 import 'design/ghiras_design.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:just_audio/just_audio.dart';
@@ -73,8 +73,8 @@ class _GhirasAppState extends State<GhirasApp> {
     locale: const Locale('ar'),
     supportedLocales: const [Locale('ar')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: GhirasTheme.build(Brightness.light),
-    darkTheme: GhirasTheme.build(Brightness.dark),
+    theme: GhirasTheme.build(Brightness.light, preferences: _preferences),
+    darkTheme: GhirasTheme.build(Brightness.dark, preferences: _preferences),
     themeMode: GhirasTheme.mode(_preferences.appearance),
     themeAnimationDuration: _preferences.reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
     builder: (context, child) {
@@ -391,48 +391,6 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   void _message(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _import() async {
-    if (_busy || !_storeReady) return;
-    setState(() => _busy = true);
-    var added = 0;
-    var failed = 0;
-    try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['mp3', 'm4a', 'wav', 'aac', 'flac'],
-      );
-      if (!mounted || files.isEmpty) return;
-      for (final file in files) {
-        final extension = file.extension;
-        if (extension == null) { failed++; continue; }
-        try {
-          final dot = file.name.lastIndexOf('.');
-          final title = dot > 0 ? file.name.substring(0, dot) : file.name;
-          final episode = await _store.importStream(
-            title.isEmpty ? file.name : title,
-            file.readAsByteStream(),
-            extension,
-          );
-          if (!mounted) return;
-          setState(() => _library.add(episode));
-          added++;
-          await _saveLibrary();
-        } catch (error) {
-          failed++;
-          debugPrint('[Ghiras/storage] import: $error');
-        }
-      }
-      if (!mounted) return;
-      setState(() { _tab = 1; _libraryFilter = 0; _categoryFilter = null; });
-      _message('أضيفت $added ملفات محلية${failed > 0 ? '، وتعذر إضافة $failed' : ''}');
-    } catch (error) {
-      debugPrint('[Ghiras/storage] picker: $error');
-      _message('تعذر اختيار الملفات. حاول مرة أخرى.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _releasePlayer(AudioPlayer player) async {
@@ -833,12 +791,13 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             body: Center(child: _audioError == null ? const CircularProgressIndicator() : Text(_audioError!)),
           );
         }
-        final background = Riwaq.night;
+        final palette = GhirasColors.of(context);
+        final background = palette.night;
         final height = MediaQuery.sizeOf(context).height;
         return Scaffold(
           backgroundColor: background,
           appBar: AppBar(
-            backgroundColor: Riwaq.night,
+            backgroundColor: palette.night,
             foregroundColor: Colors.white,
             elevation: 0,
             leading: IconButton(
@@ -874,7 +833,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           ),
           body: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
-            colors: focusMode ? const [Riwaq.night, Color(0xFF090F18)] : const [Color(0xFF4B5968), Riwaq.ink, Riwaq.night],
+            colors: focusMode ? [palette.night, const Color(0xFF090F18)] : [palette.darkTile, palette.ink, palette.night],
           )), child: SafeArea(top: false, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
@@ -947,11 +906,6 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
         ]),
         actions: [
           IconButton(tooltip: 'الإعدادات', onPressed: _busy || !_storeReady ? null : _showSettings, icon: const Icon(Icons.settings_outlined)),
-          IconButton(
-            tooltip: 'إضافة ملفات محلية',
-            onPressed: _busy || !_storeReady ? null : _import,
-            icon: const Icon(Icons.add_circle_outline),
-          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -1279,7 +1233,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       favoriteCount: _favorites.length, noteCount: _notes.length, listCount: _lists.length,
       resumePosition: resume == null ? 0 : _positions[resume.id] ?? 0,
       catalogConfigured: PublicCatalog.configuredUrl.isNotEmpty,
-      onImport: _import, onOpen: (episode) => unawaited(_openFromHome(episode)),
+      onOpen: (episode) => unawaited(_openFromHome(episode)),
       onCategory: _openCategory,
       onLibrary: () => _openLibraryFilter(0),
       onFavorites: () => _openLibraryFilter(1),
@@ -1368,7 +1322,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
               Text(_library.isEmpty ? 'مكتبتك خالية الآن' : 'لا توجد نتائج'),
               if (_library.isEmpty) ...[
                 const SizedBox(height: 12),
-                OutlinedButton.icon(onPressed: _busy || !_storeReady ? null : _import, icon: const Icon(Icons.add), label: const Text('إضافة ملفات محلية')),
+                OutlinedButton.icon(onPressed: _busy || !_storeReady ? null : () => _browsePublicCatalog(), icon: const Icon(Icons.headphones), label: const Text('تصفح المكتبة العامة')),
               ],
             ]),
           )
@@ -1435,7 +1389,7 @@ class _MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
     child: Material(
-      color: Riwaq.ink, borderRadius: BorderRadius.circular(12), clipBehavior: Clip.antiAlias,
+      color: GhirasColors.of(context).ink, borderRadius: BorderRadius.circular(12), clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         InkWell(
           onTap: onExpand,
@@ -1528,7 +1482,7 @@ class _PlayerPanel extends StatelessWidget {
                 final playing = state?.playing == true && state?.processingState != ProcessingState.completed;
                 return IconButton.filled(
                   tooltip: playing ? 'إيقاف مؤقت' : 'تشغيل',
-                  style: IconButton.styleFrom(backgroundColor: Riwaq.sand, foregroundColor: Riwaq.ink, minimumSize: const Size(72, 72), iconSize: 34),
+                  style: IconButton.styleFrom(backgroundColor: GhirasColors.of(context).gold, foregroundColor: GhirasColors.of(context).ink, minimumSize: const Size(72, 72), iconSize: 34),
                   onPressed: playing ? () => player.pause() : onPlay,
                   icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                 );
