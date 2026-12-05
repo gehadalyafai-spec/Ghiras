@@ -83,7 +83,8 @@ $res = Join-Path $root 'android\app\src\main\res'
 $iconDir = Join-Path $res 'drawable'
 $keepDir = Join-Path $res 'raw'
 $iconPath = Join-Path $iconDir 'ghiras_media_notification.xml'
-$keepPath = Join-Path $keepDir 'org.ghiras.media.keep.xml'
+$keepPath = Join-Path $keepDir 'ghiras_media_keep.xml'
+$legacyKeepPath = Join-Path $keepDir 'org.ghiras.media.keep.xml'
 $icon = @'
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -98,6 +99,15 @@ $keep = @'
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:keep="@drawable/ghiras_media_notification,@drawable/audio_service_*" />
 '@
+# Migrate the old generated filename, which Android's resource merger rejects.
+# Never delete a customized legacy file or unrelated resource.
+$hasLegacyKeep = Test-Path -LiteralPath $legacyKeepPath
+if ($hasLegacyKeep) {
+    $legacyContent = [IO.File]::ReadAllText($legacyKeepPath)
+    if (($legacyContent.Trim() -replace '\r','') -ne ($keep.Trim() -replace '\r','')) {
+        throw "Customized legacy resource $legacyKeepPath. Move it outside res and review it manually."
+    }
+}
 # Refuse to overwrite customized resources.
 $mediaResources = @(@{Path=$iconPath;Content=$icon}, @{Path=$keepPath;Content=$keep})
 foreach ($resource in $mediaResources) {
@@ -115,6 +125,12 @@ foreach ($resource in $mediaResources) {
     if (-not (Test-Path -LiteralPath $resource.Path)) {
         [IO.File]::WriteAllText($resource.Path, $resource.Content, [System.Text.UTF8Encoding]::new($false))
     }
+}
+
+# Only remove the known generated legacy file after the valid replacement exists.
+if ($hasLegacyKeep) {
+    Remove-Item -LiteralPath $legacyKeepPath
+    Write-Host 'Migrated legacy media keep resource to ghiras_media_keep.xml.'
 }
 
 $backup = "$path.ghiras-backup"
