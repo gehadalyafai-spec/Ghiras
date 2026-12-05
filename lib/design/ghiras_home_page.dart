@@ -99,7 +99,7 @@ class GhirasHomePage extends StatelessWidget {
         const SizedBox(height: 12),
         GhirasCategories(compact: true, onSelected: onCategory),
         const SizedBox(height: 20),
-        Card(color: GhirasTheme.accentTile(context), child: ListTile(
+        if (!catalogConfigured) Card(color: GhirasTheme.accentTile(context), child: ListTile(
           leading: Icon(Icons.cloud_outlined, color: GhirasTheme.ink(context)),
           title: const Text('مكتبة غراس العامة'),
           subtitle: Text(catalogConfigured ? 'تصفّح الصوتيات المنشورة عبر الإنترنت' : 'لم تُربط بالخادم بعد'),

@@ -28,8 +28,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:flutter/foundation.dart';
 
-const _pine = Color(0xFF173D32);
-const _gold = Color(0xFFDBC58F);
+const _pine = Riwaq.ink;
+const _gold = Riwaq.sand;
 
 const _backgroundRequested = bool.fromEnvironment('GHIRAS_BACKGROUND_AUDIO');
 bool _backgroundActive = false;

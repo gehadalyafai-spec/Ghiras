@@ -107,3 +107,11 @@ test('browser helper is independent of the server bundler runtime',()=>{
   assert.match(adminHtml,/<input type="hidden" name="id">/);
   assert.match(adminHtml,/<input type="hidden" name="audio_key">/);
 });
+
+test('studio renders real publication counts and grouped episode actions',async()=>{
+  const nodes=harness(async path=>({ok:true,status:200,json:async()=>path.endsWith('ping')?{ok:true}:path.endsWith('overview')?{counts:{total:3,published:2,drafts:1,withdrawn:0},categories:[]}:{items:[{id:'one',title:'درس منشور',status:'published',revision:'v1',duration_seconds:60}],next_page:null}}));
+  await nodes.load.onclick();
+  assert.equal(nodes.publicationSummary.hidden,false);
+  assert.equal(nodes.message.textContent,'تم تحديث المكتبة');
+  assert.equal(nodes.load.disabled,false);
+});

@@ -284,7 +284,14 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
       slivers: [
         SliverPadding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           sliver: SliverList.list(children: [
-        const Text('مجالس تحيي القلب', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+        Riwaq.enter(context, Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('فهرس الاستماع', style: Theme.of(context).textTheme.labelMedium),
+            const SizedBox(height: 6),
+            Text(_applied.category ?? 'مجالس تحيي القلب', style: const TextStyle(fontSize: 28, height: 1.35, fontWeight: FontWeight.w800)),
+          ])),
+          const SizedBox(width: 64, height: 72, child: RiwaqArch(color: Riwaq.bronze)),
+        ])),
         const SizedBox(height: 8),
         Text(widget.catalog.isLocalDevelopment ? 'وضع اختبار محلي عبر USB — لا توجد خدمة سحابية متصلة.' : 'صوتيات منشورة بعد المراجعة. التشغيل يتطلب اتصالًا بالإنترنت.'),
         if (widget.activity != null) ...[
@@ -354,17 +361,22 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
         const SizedBox(height: 18),
         const Text('تصفح حسب التصنيف', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
-        Wrap(spacing: 7, runSpacing: 6, children: [
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           for (final category in <String?>[null, ...{
-            ...GhirasCategories.entries.map((entry) => entry.$1),
+            ...GhirasCategories.entries.reversed.map((entry) => entry.$1),
             ..._values(_facets.categories, (item) => item.category, _category),
           }])
-            ChoiceChip(label: Text(category ?? 'الكل'), selected: _applied.category == category,
+            Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(
+              label: Text(category ?? 'الكل'), selected: _applied.category == category,
+              showCheckmark: false,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
               onSelected: _loading || _downloading != null ? null : (_) {
                 setState(() => _category = category);
                 unawaited(_applySearch());
-              }),
-        ]),
+              })),
+        ])),
+        const SizedBox(height: 6),
+        const Divider(),
         const SizedBox(height: 16),
         if (_loading) const LinearProgressIndicator(),
         if (_downloading != null) ...[

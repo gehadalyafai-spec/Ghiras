@@ -25,8 +25,8 @@ void main() {
     await tester.pumpWidget(GhirasApp(libraryStore: EmptyStore()));
     await tester.pumpAndSettle();
     expect(find.text('غِراس'), findsOneWidget);
-    expect(find.text('للقلب نصيب من يومك'), findsOneWidget);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'مكتبتي'));
+    expect(find.text('للقلب\nنصيبٌ من يومك'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nav-1')));
     await tester.pumpAndSettle();
     if (find.text('مكتبتك خالية الآن').evaluate().isEmpty) {
       await tester.scrollUntilVisible(find.text('مكتبتك خالية الآن'), 120,
@@ -35,10 +35,10 @@ void main() {
     expect(find.text('مكتبتك خالية الآن'), findsOneWidget);
     expect(find.text('قوائم الاستماع'), findsOneWidget);
     expect(find.text('دفتر الفوائد'), findsOneWidget);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'بحث'));
+    await tester.tap(find.byKey(const ValueKey('nav-2')));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'استكشف'));
+    await tester.tap(find.byKey(const ValueKey('nav-3')));
     await tester.pumpAndSettle();
     expect(find.text('استكشف غِراس'), findsOneWidget);
     expect(find.text('حياة القلب'), findsOneWidget);

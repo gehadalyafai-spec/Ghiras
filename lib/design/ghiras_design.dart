@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'ghiras_theme.dart';
 import 'riwaq.dart';
 
-const _forest = Riwaq.ink;
 const _gold = Riwaq.sand;
 
 /// Original geometric and botanical covers, generated entirely offline.
@@ -250,7 +249,7 @@ class GhirasNavigation extends StatelessWidget {
     decoration: BoxDecoration(color: GhirasTheme.tile(context), border: Border(top: BorderSide(color: Theme.of(context).dividerColor))),
     child: Row(children: [
       for (final (i, d) in destinations.indexed)
-        Expanded(child: Semantics(selected: i == index, button: true, child: InkWell(
+        Expanded(child: Semantics(key: ValueKey('nav-$i'), selected: i == index, button: true, child: InkWell(
           onTap: () => onSelected(i),
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(mainAxisSize: MainAxisSize.min, children: [
             AnimatedContainer(duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
