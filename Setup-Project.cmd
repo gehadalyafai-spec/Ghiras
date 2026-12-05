@@ -18,5 +18,7 @@ for %%P in (android ios windows) do (
 )
 rmdir /s /q "%TEMP_PROJECT%"
 :deps
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\Setup-Launcher.ps1"
+if errorlevel 1 exit /b 1
 call flutter pub get
 exit /b %errorlevel%
