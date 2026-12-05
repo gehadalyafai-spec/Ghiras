@@ -13,7 +13,7 @@ dependencies:
   animations: ^2.0.11
   flex_color_scheme: ^8.4.0
   flutter_animate: ^4.5.2
-  phosphor_flutter: ^2.1.0
+  phosphor_icons: 3.0.1
   just_audio: ^0.10.5
   just_audio_background: 0.0.1-beta.17
   just_audio_windows: ^0.2.4

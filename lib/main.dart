@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 import 'design/riwaq.dart';
 import 'data/library_store.dart';
 import 'data/library_directory.dart';
