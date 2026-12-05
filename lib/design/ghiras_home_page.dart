@@ -4,6 +4,7 @@ import '../data/library_directory.dart';
 import '../data/library_store.dart';
 import 'ghiras_design.dart';
 import 'ghiras_theme.dart';
+import 'riwaq.dart';
 
 class GhirasHomePage extends StatelessWidget {
   const GhirasHomePage({super.key, required this.feed, required this.ready,
@@ -35,14 +36,18 @@ class GhirasHomePage extends StatelessWidget {
         Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('مساحة للروح', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12)),
-            Text('السلام عليكم', style: TextStyle(color: GhirasTheme.ink(context), fontSize: 25, fontWeight: FontWeight.w800)),
+            Text('رِواقك اليوم', style: TextStyle(color: GhirasTheme.ink(context), fontSize: 32, fontWeight: FontWeight.w800)),
           ])),
           IconButton.filledTonal(tooltip: 'إضافة صوتية إلى مكتبتي', onPressed: ready ? onImport : null, icon: const Icon(Icons.add)),
         ]),
         const SizedBox(height: 12),
+        if (catalogConfigured) ...[
+          GhirasHero(actionLabel: 'تصفح المكتبة العامة', onImport: ready ? onPublicCatalog : null),
+          const SizedBox(height: 20),
+        ],
         if (resume != null)
           _ResumeCard(episode: resume, positionMs: resumePosition, onTap: ready ? () => onOpen(resume) : null)
-        else
+        else if (!catalogConfigured)
           GhirasHero(actionLabel: hasLibrary ? 'تصفح مكتبتي' : 'أضف صوتية',
             onImport: ready ? (hasLibrary ? onLibrary : onImport) : null),
         const SizedBox(height: 20),
@@ -106,7 +111,7 @@ class GhirasHomePage extends StatelessWidget {
           GhirasEmpty(onImport: ready ? onImport : null),
         ],
         const SizedBox(height: 24),
-        Center(child: Text('غِراس • نسخة تجريبية', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
+        Center(child: Text('غِراس  /  رِواق الاستماع', style: TextStyle(color: GhirasTheme.muted(context), fontSize: 12))),
       ],
     );
   }
@@ -127,7 +132,7 @@ class _ResumeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: GhirasTheme.forest, borderRadius: BorderRadius.circular(26), clipBehavior: Clip.antiAlias,
+    color: GhirasTheme.forest, borderRadius: BorderRadius.circular(Riwaq.radius), clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
       child: Padding(padding: const EdgeInsets.all(18), child: Column(

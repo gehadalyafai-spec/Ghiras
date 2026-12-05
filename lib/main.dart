@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'design/riwaq.dart';
 import 'data/library_store.dart';
 import 'data/library_directory.dart';
 import 'data/home_feed.dart';
@@ -831,12 +833,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
             body: Center(child: _audioError == null ? const CircularProgressIndicator() : Text(_audioError!)),
           );
         }
-        final background = focusMode ? const Color(0xFF0C241F) : _pine;
+        final background = Riwaq.night;
         final height = MediaQuery.sizeOf(context).height;
         return Scaffold(
           backgroundColor: background,
           appBar: AppBar(
-            backgroundColor: const Color(0xFF102E2B),
+            backgroundColor: Riwaq.night,
             foregroundColor: Colors.white,
             elevation: 0,
             leading: IconButton(
@@ -872,7 +874,7 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
           ),
           body: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
-            colors: focusMode ? const [Color(0xFF102E2B), Color(0xFF081B1B)] : const [Color(0xFF315C54), Color(0xFF153833), Color(0xFF101F2A)],
+            colors: focusMode ? const [Riwaq.night, Color(0xFF090F18)] : const [Color(0xFF4B5968), Riwaq.ink, Riwaq.night],
           )), child: SafeArea(top: false, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
@@ -895,9 +897,13 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
                             borderRadius: BorderRadius.circular(28),
                             border: Border.all(color: Colors.white24),
                             boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 28, offset: Offset(0, 14))],
-                          ), child: AspectRatio(aspectRatio: 1, child: GhirasArtwork(seed: episode.id, category: episode.category, title: episode.series)))),
+                          ), child: AspectRatio(aspectRatio: 1, child: Stack(fit: StackFit.expand, children: [
+                            GhirasArtwork(seed: episode.id, category: episode.category, title: episode.series),
+                            const RiwaqArch(),
+                          ])))),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
+                if (!focusMode && episode.category.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(episode.category, style: const TextStyle(color: Riwaq.sand, fontSize: 13))),
                 _PlayerPanel(key: ValueKey(episode.id), player: player, episode: episode, onPlay: () => _play(player), background: background, focusMode: focusMode),
                 if (_queue.active && _queue.position(episode.id) >= 0) ...[
                   const SizedBox(height: 8),
@@ -927,10 +933,10 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final destinations = [
-      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
-      const NavigationDestination(icon: Icon(Icons.library_books_outlined), selectedIcon: Icon(Icons.library_books), label: 'مكتبتي'),
-      const NavigationDestination(icon: Icon(Icons.search), label: 'بحث'),
-      const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'استكشف'),
+      NavigationDestination(icon: Icon(PhosphorIcons.regular.house), selectedIcon: Icon(PhosphorIcons.fill.house), label: 'الرئيسية'),
+      NavigationDestination(icon: Icon(PhosphorIcons.regular.books), selectedIcon: Icon(PhosphorIcons.fill.books), label: 'مكتبتي'),
+      NavigationDestination(icon: Icon(PhosphorIcons.regular.magnifyingGlass), label: 'بحث'),
+      NavigationDestination(icon: Icon(PhosphorIcons.regular.compass), selectedIcon: Icon(PhosphorIcons.fill.compass), label: 'استكشف'),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -1429,7 +1435,7 @@ class _MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
     child: Material(
-      color: const Color(0xFF234841), borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias,
+      color: Riwaq.ink, borderRadius: BorderRadius.circular(12), clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         InkWell(
           onTap: onExpand,
@@ -1497,16 +1503,16 @@ class _PlayerPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(borderRadius: BorderRadius.circular(28), child: BackdropFilter(
+    return ClipRRect(borderRadius: BorderRadius.circular(20), child: BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
       child: Container(decoration: BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
           colors: [Colors.white.withValues(alpha: .16), background.withValues(alpha: .36)]),
-        borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white24),
+        borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white24),
       ), child: Material(color: Colors.transparent, child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(episode.title, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 21, height: 1.45, fontWeight: FontWeight.bold)),
+          Text(episode.title, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, height: 1.35, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text(episode.speaker.isEmpty ? (episode.id.startsWith('remote:') ? 'صوتية عبر الإنترنت' : 'صوتية محلية') : episode.speaker, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 12),
@@ -1522,7 +1528,7 @@ class _PlayerPanel extends StatelessWidget {
                 final playing = state?.playing == true && state?.processingState != ProcessingState.completed;
                 return IconButton.filled(
                   tooltip: playing ? 'إيقاف مؤقت' : 'تشغيل',
-                  style: IconButton.styleFrom(backgroundColor: _gold, foregroundColor: _pine, minimumSize: const Size(66, 66), iconSize: 34),
+                  style: IconButton.styleFrom(backgroundColor: Riwaq.sand, foregroundColor: Riwaq.ink, minimumSize: const Size(72, 72), iconSize: 34),
                   onPressed: playing ? () => player.pause() : onPlay,
                   icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                 );

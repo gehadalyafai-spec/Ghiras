@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'ghiras_theme.dart';
+import 'riwaq.dart';
 
-const _forest = Color(0xFF173D32);
-const _gold = Color(0xFFDBC58F);
+const _forest = Riwaq.ink;
+const _gold = Riwaq.sand;
 
 /// Original geometric and botanical covers, generated entirely offline.
 class GhirasArtwork extends StatelessWidget {
@@ -111,75 +112,28 @@ class _CoverPainter extends CustomPainter {
   bool shouldRepaint(covariant _CoverPainter oldDelegate) => variant != oldDelegate.variant;
 }
 
-class _BotanicalPainter extends CustomPainter {
-  const _BotanicalPainter();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width, size.height);
-    final paint = Paint()
-      ..color = const Color(0x448DCAA7)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(.8, scale / 200);
-    final center = Offset(size.width * .76, size.height * .74);
-    for (var i = 1; i <= 5; i++) {
-      canvas.drawCircle(center, scale * i / 7, paint);
-    }
-    canvas.save();
-    canvas.translate(size.width * .22, size.height * .92);
-    canvas.rotate(-.15);
-    final stem = Path()..moveTo(0, 0)..quadraticBezierTo(scale * .22, -scale * .38, scale * .12, -scale * .83);
-    canvas.drawPath(stem, paint);
-    for (var i = 0; i < 4; i++) {
-      final y = -scale * (.17 + .15 * i);
-      final x = scale * (.09 + .015 * i);
-      final sign = i.isEven ? 1.0 : -1.0;
-      final leaf = Path()
-        ..moveTo(x, y)
-        ..quadraticBezierTo(x + sign * scale * .26, y - scale * .13, x + sign * scale * .28, y - scale * .22)
-        ..quadraticBezierTo(x + sign * scale * .04, y - scale * .22, x, y);
-      canvas.drawPath(leaf, paint);
-    }
-    canvas.restore();
-  }
-  @override
-  bool shouldRepaint(covariant _BotanicalPainter oldDelegate) => false;
-}
-
 class GhirasHero extends StatelessWidget {
   const GhirasHero({super.key, required this.onImport, this.actionLabel = 'أضف صوتية'});
   final VoidCallback? onImport;
   final String actionLabel;
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(26),
-    child: Material(
-      color: _forest,
-      child: Stack(children: [
-        const Positioned.fill(child: CustomPaint(painter: _BotanicalPainter())),
-        Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
-              Icon(Icons.spa_outlined, color: _gold, size: 20),
-              SizedBox(width: 8),
-              Flexible(child: Text('غراس القلوب', style: TextStyle(color: _gold, fontWeight: FontWeight.w600, fontSize: 12))),
-            ]),
-            const SizedBox(height: 8),
-            const Text('للقلب نصيب من يومك', style: TextStyle(color: Colors.white, fontSize: 26, height: 1.25, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            const Text('كلمات تذكّرك بالله، وتعيد إلى يومك سكينته.', style: TextStyle(color: Color(0xFFE1E8DE), fontSize: 13, height: 1.5)),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: onImport,
-              icon: const Icon(Icons.headphones, size: 18),
-              style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: _forest),
-              label: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ]),
-        ),
-      ]),
-    ),
-  );
+  Widget build(BuildContext context) => Riwaq.enter(context, ClipRRect(
+    borderRadius: const BorderRadiusDirectional.only(topStart: Radius.circular(8), topEnd: Radius.circular(40), bottomStart: Radius.circular(8), bottomEnd: Radius.circular(8)),
+    child: Material(color: Riwaq.ink, child: Stack(children: [
+      const PositionedDirectional(top: 0, bottom: 0, end: -20, width: 156, child: RiwaqArch()),
+      Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('رِواق الاستماع  /  غِراس', style: TextStyle(color: Riwaq.sand, fontSize: 12, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 18),
+        const Text('للقلب\nنصيبٌ من يومك', style: TextStyle(color: Colors.white, fontSize: 32, height: 1.2, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        const Text('اختر مجلسًا يقرّبك من الله.', style: TextStyle(color: Color(0xFFD5DEE2), fontSize: 14)),
+        const SizedBox(height: 20),
+        FilledButton.icon(onPressed: onImport, icon: const Icon(Icons.arrow_back),
+          style: FilledButton.styleFrom(backgroundColor: Riwaq.sand, foregroundColor: Riwaq.ink),
+          label: Text(actionLabel)),
+      ])),
+    ])),
+  ));
 }
 
 class GhirasSection extends StatelessWidget {
@@ -235,35 +189,32 @@ class GhirasCategories extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, bounds) {
-    final cols = bounds.maxWidth >= 780 ? 4 : bounds.maxWidth >= 260 ? 2 : 1;
-    final width = (bounds.maxWidth - (cols - 1) * 8) / cols;
-    final items = compact ? entries.take(4) : entries;
-    return Wrap(spacing: 8, runSpacing: 8, children: [
-      for (final (title, icon, color, subtitle) in items)
-        SizedBox(width: width, child: Material(
-          color: GhirasTheme.dark(context) ? Color.lerp(const Color(0xFF172B24), color, .12)! : color, borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () {
-              if (onSelected != null) { onSelected!(title); } else { _open(context, title, icon, subtitle); }
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Icon(icon, size: 23, color: GhirasTheme.ink(context)),
-                  const Spacer(),
-                  Icon(Icons.chevron_left, size: 17, color: GhirasTheme.muted(context)),
-                ]),
-                const SizedBox(height: 10),
-                Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: GhirasTheme.ink(context))),
-                if (!compact) ...[
-                  const SizedBox(height: 3),
-                  Text(subtitle, style: TextStyle(fontSize: 11, color: GhirasTheme.muted(context))),
-                ],
+    final cols = bounds.maxWidth >= 720 ? 3 : bounds.maxWidth >= 300 ? 2 : 1;
+    final width = (bounds.maxWidth - (cols - 1) * 12) / cols;
+    final ordered = [entries.last, ...entries.take(entries.length - 1)];
+    final items = compact ? ordered.take(4) : ordered;
+    return Wrap(spacing: 12, runSpacing: 12, children: [
+      for (final (index, entry) in items.indexed)
+        SizedBox(width: index == 0 ? bounds.maxWidth : width, child: Material(
+          color: index == 0 ? Riwaq.ink : GhirasTheme.tile(context),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: index == 0 ? Colors.transparent : Theme.of(context).dividerColor)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: () {
+            if (onSelected != null) { onSelected!(entry.$1); } else { _open(context, entry.$1, entry.$2, entry.$4); }
+          }, child: Stack(children: [
+            if (index == 0) const PositionedDirectional(top: 0, bottom: 0, end: 0, width: 100, child: RiwaqArch()),
+            Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text((index + 1).toString().padLeft(2, '0'), style: TextStyle(color: index == 0 ? Riwaq.sand : GhirasTheme.muted(context), fontSize: 11)),
+                const Spacer(),
+                Icon(entry.$2, size: 24, color: index == 0 ? Riwaq.sand : GhirasTheme.ink(context)),
               ]),
-            ),
-          ),
+              SizedBox(height: index == 0 ? 22 : 12),
+              Text(entry.$1, style: TextStyle(fontSize: index == 0 ? 22 : 15, fontWeight: FontWeight.w800, color: index == 0 ? Colors.white : GhirasTheme.ink(context))),
+              const SizedBox(height: 4),
+              Text(entry.$4, style: TextStyle(fontSize: 12, color: index == 0 ? Colors.white70 : GhirasTheme.muted(context))),
+            ])),
+          ])),
         )),
     ]);
   });
@@ -295,23 +246,22 @@ class GhirasNavigation extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final List<NavigationDestination> destinations;
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: NavigationBar(
-          backgroundColor: Theme.of(context).navigationBarTheme.backgroundColor,
-          indicatorColor: Theme.of(context).navigationBarTheme.indicatorColor,
-          elevation: 0,
-          height: 60,
-          animationDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 260),
-          selectedIndex: index,
-          onDestinationSelected: onSelected,
-          destinations: destinations,
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => SafeArea(top: false, child: DecoratedBox(
+    decoration: BoxDecoration(color: GhirasTheme.tile(context), border: Border(top: BorderSide(color: Theme.of(context).dividerColor))),
+    child: Row(children: [
+      for (final (i, d) in destinations.indexed)
+        Expanded(child: Semantics(selected: i == index, button: true, child: InkWell(
+          onTap: () => onSelected(i),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedContainer(duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+              width: 26, height: 3, color: i == index ? Riwaq.bronze : Colors.transparent),
+            const SizedBox(height: 6),
+            IconTheme(data: IconThemeData(size: 24, color: i == index ? GhirasTheme.ink(context) : GhirasTheme.muted(context)),
+              child: i == index ? d.selectedIcon ?? d.icon : d.icon),
+            const SizedBox(height: 4),
+            Text(d.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: i == index ? FontWeight.w800 : FontWeight.w400)),
+          ])),
+        ))),
+    ]),
+  ));
 }

@@ -5,6 +5,7 @@ import '../data/public_activity.dart';
 import 'public_activity_page.dart';
 import '../data/public_catalog_cache.dart';
 import 'ghiras_design.dart';
+import 'riwaq.dart';
 import 'public_directory_page.dart';
 import 'public_episode_cover.dart';
 
@@ -411,7 +412,8 @@ class _PublicCatalogPageState extends State<PublicCatalogPage> {
           final favorite = widget.activity?.isFavorite(item.audioUri.toString()) == true;
           final theme = Theme.of(context);
           return Card(key: ValueKey(item.id), elevation: 0,
-            margin: const EdgeInsets.only(bottom: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Riwaq.radius), side: BorderSide(color: theme.dividerColor)),
+            margin: const EdgeInsets.only(bottom: 12),
             child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               InkWell(onTap: canPlay ? () => _playSingle(item) : null, borderRadius: BorderRadius.circular(12),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
