@@ -40,3 +40,15 @@ test('admin config is independent, has no secret or preview and shares resource 
   assert.equal(Object.keys(config.vars).length,1);
   assert.throws(()=>buildAdminConfig(publicConfig,'../other'));
 });
+
+test('native Cloudflare context requires exact configured audience, not a spoofed header',async()=>{
+  const configured={...env,ACCESS_TEAM:'ghiras-test',ACCESS_AUD:'b'.repeat(64)};
+  let calls=0;
+  const worker=createCloudAdmin({verify:async()=>false,core:{fetch:async()=>{calls++;return new Response('ok');}}});
+  const request=()=>new Request(origin+'/admin/api/ping');
+  assert.equal((await worker.fetch(request(),configured,{access:{aud:configured.ACCESS_AUD}})).status,200);
+  assert.equal((await worker.fetch(request(),configured,{access:{aud:'other'}})).status,403);
+  assert.equal((await worker.fetch(request(),env,{access:{aud:configured.ACCESS_AUD}})).status,403);
+  assert.equal((await worker.fetch(new Request(origin+'/admin/api/ping',{headers:{'Cf-Access-Aud':configured.ACCESS_AUD}}),configured,{})).status,403);
+  assert.equal(calls,1);
+});
