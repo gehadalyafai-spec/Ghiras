@@ -301,10 +301,12 @@ class _GhirasHomeState extends State<GhirasHome> with WidgetsBindingObserver {
       await _store.save(updated);
       committed = true;
       final downloaded = saved;
-      if (mounted) setState(() {
-        _library.add(downloaded);
-        if (resume > 0) _positions[downloaded.id] = resume;
-      });
+      if (mounted) {
+        setState(() {
+          _library.add(downloaded);
+          if (resume > 0) _positions[downloaded.id] = resume;
+        });
+      }
     } finally {
       if (!committed && saved != null) {
         try { await _store.deleteAudio(saved.id); } catch (error) {

@@ -25,7 +25,7 @@ class _PublicActivityPageState extends State<PublicActivityPage> {
     if (_busy) return;
     final local = PublicEpisode(id: item.id, title: item.title, speaker: item.speaker,
       description: '', durationSeconds: item.durationSeconds > 0 ? item.durationSeconds : 1,
-      audioUri: widget.catalog.origin.resolve('/v1/audio/' + item.id), downloadAllowed: false,
+      audioUri: widget.catalog.origin.resolve('/v1/audio/${item.id}'), downloadAllowed: false,
       category: item.category);
     if (widget.isDownloaded(local)) {
       Navigator.pop(context, local);
