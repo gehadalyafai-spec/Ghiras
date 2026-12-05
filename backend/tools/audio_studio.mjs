@@ -12,6 +12,18 @@ import {options,httpsUrl,youtubeUrl,ffmpegArgs,MAX_INPUT,MAX_OUTPUT,FORMATS} fro
 
 const host='127.0.0.1',port=18787,origin='http://'+host+':'+port;
 const secret=randomBytes(32).toString('hex'),root=await mkdtemp(join(tmpdir(),'ghiras-audio-'));
+const allowedParents=new Set(['http://127.0.0.1:8787','http://localhost:8787']);
+function addParent(value){
+  const u=new URL(value);
+  if(u.protocol!=='https:'||u.username||u.password||u.origin!==value||u.port)throw Error('Admin origin must be an exact HTTPS origin');
+  allowedParents.add(u.origin);
+}
+try{
+  const config=JSON.parse(await readFile(new URL('../wrangler.admin.generated.jsonc',import.meta.url),'utf8'));
+  if(config.vars?.ADMIN_HOST)addParent('https://'+config.vars.ADMIN_HOST);
+}catch(e){if(e.code!=='ENOENT')console.warn('Could not read admin origin from generated config:',e.message);}
+if(process.argv[2])addParent(process.argv[2]);
+console.log('Allowed admin origins: '+[...allowedParents].join(', '));
 const html=await readFile(new URL('./audio_studio.html',import.meta.url),'utf8');
 const js=await readFile(new URL('./audio_studio_ui.js',import.meta.url),'utf8');
 const jobs=new Map(),files=new Map();
@@ -62,7 +74,8 @@ async function prepare(j){
     await pipeline(Readable.fromWeb(response.body),limitBytes(MAX_INPUT),createWriteStream(dest));
     j.controller=null;return [dest];
   }
-  await processRun(j,'yt-dlp',['--ignore-config','--no-playlist','--no-part','--no-mtime','--no-warnings','--max-filesize','500M','--socket-timeout','30','--retries','2','-f','bestaudio','-o',join(sourceDir,'input.%(ext)s'),'--',j.source],{timeout:30*60*1000});
+  const downloadedTitle=await processRun(j,'yt-dlp',['--print','after_move:%(title)s','--no-simulate','--ignore-config','--no-playlist','--no-part','--no-mtime','--no-warnings','--max-filesize','500M','--socket-timeout','30','--retries','2','-f','bestaudio','-o',join(sourceDir,'input.%(ext)s'),'--',j.source],{timeout:30*60*1000});
+  if(j.title==='audio'&&downloadedTitle.trim())j.title=downloadedTitle.trim().split('\n').at(-1).trim().slice(0,200)||'audio';
   const found=(await readdir(sourceDir)).filter(n=>/^input\.[a-z0-9]+$/i.test(n)&&mediaExt.has(extname(n).toLowerCase()));
   if(found.length!==1)throw Error('لم يتم جلب ملف صوتي واحد؛ استخدم نسخة مصرح بها من الملف');
   const dest=join(sourceDir,found[0]);
@@ -134,7 +147,16 @@ const server=http.createServer(async(req,res)=>{
   try{
     if(req.headers.host!==host+':'+port){json(res,{error:'Invalid host'},403);return;}
     const u=new URL(req.url,origin),p=u.pathname;
-    if(req.method==='GET'&&p==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html.replace('__GHIRAS_TOKEN__',secret));return;}
+    if(req.method==='GET'&&p==='/'){
+      const parent=u.searchParams.get('parent')||'',nonce=u.searchParams.get('nonce')||'';
+      if(parent){
+        if(!allowedParents.has(parent)||!/^[a-f0-9]{32}$/.test(nonce)){json(res,{error:'Admin origin not allowed. Configure Run-AudioStudio.cmd with the exact HTTPS origin.'},403);return;}
+        res.removeHeader('X-Frame-Options');
+        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors "+parent);
+      }
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+      res.end(html.replace('__GHIRAS_TOKEN__',secret).replace('__GHIRAS_PARENT__',parent).replace('__GHIRAS_NONCE__',parent?nonce:''));return;
+    }
     if(req.method==='GET'&&p==='/ui.js'){res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8'});res.end(js);return;}
     const token=req.headers['x-studio-token']||u.searchParams.get('token');
     if(token!==secret||(req.method!=='GET'&&req.headers.origin!==origin)){json(res,{error:'Forbidden'},403);return;}
@@ -162,7 +184,7 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){if(!res.headersSent&&!res.destroyed)json(res,{error:String(e.message||e).slice(0,1200)},400);else res.destroy();}
 });
 server.requestTimeout=30*60*1000;
-server.listen(port,host,()=>{console.log('Ghiras Audio Studio: '+origin);console.log('Temporary workspace: '+root);console.log('Download outputs before closing. Press Ctrl+C to stop.');if(process.platform==='win32')spawn('explorer.exe',[origin],{windowsHide:true,stdio:'ignore'}).unref();});
+server.listen(port,host,()=>{console.log('Ghiras Audio Studio: '+origin);console.log('Temporary workspace: '+root);console.log('Download outputs before closing. Press Ctrl+C to stop.');console.log('Connect from Ghiras admin > Audio Studio; open '+origin+' only for standalone use.');});
 server.on('error',e=>{console.error(e.message);process.exitCode=1;});
 let stopping=false;
 async function stop(){if(stopping)return;stopping=true;for(const j of jobs.values()){j.cancelled=true;if(j.status==='queued')j.status='cancelled';j.child?.kill();j.controller?.abort();}server.close();for(let i=0;running&&i<50;i++)await new Promise(r=>setTimeout(r,100));if(!running&&!receiving)await rm(root,{recursive:true,force:true}).catch(()=>{});else console.log('Workspace retained: '+root);process.exit(0);}

@@ -1,5 +1,34 @@
 'use strict';
 const $=id=>document.getElementById(id), token=document.querySelector('meta[name=studio-token]').content;
+const parentOrigin=document.querySelector('meta[name=studio-parent]').content,nonce=document.querySelector('meta[name=studio-nonce]').content;
+const embedded=!!parentOrigin&&window.parent!==window;
+const transferred=new Set(),pending=new Map();
+if(embedded){
+  document.querySelector('header').hidden=true;
+  window.parent.postMessage({type:'ghiras-studio-ready',nonce},parentOrigin);
+  new ResizeObserver(()=>window.parent.postMessage({type:'ghiras-studio-height',nonce,height:document.querySelector('main').scrollHeight+24},parentOrigin)).observe(document.querySelector('main'));
+  window.addEventListener('message',event=>{
+    if(event.origin!==parentOrigin||event.source!==window.parent||event.data?.nonce!==nonce||event.data?.type!=='ghiras-studio-result')return;
+    const d=event.data,resolve=pending.get(d.id);if(!resolve)return;pending.delete(d.id);resolve(d);
+  });
+}
+async function transferOutput(j,f,url,button){
+  const id=j.id+'/'+f.name;
+  if(transferred.has(id)||pending.has(id))return;
+  button.disabled=true;button.textContent='جارٍ نقل التسجيل…';
+  try{
+    const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('تعذر قراءة الملف الناتج');
+    const blob=await r.blob();if(blob.size!==f.size)throw Error('حجم الملف غير مطابق');
+    const file=new File([blob],f.filename,{type:'audio/mpeg'});
+    const result=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{pending.delete(id);reject(Error('لم تصل نتيجة النقل؛ تحقق من المكتبة قبل إعادة المحاولة.'));},45*60*1000);
+      pending.set(id,d=>{clearTimeout(timer);resolve(d);});
+      window.parent.postMessage({type:'ghiras-studio-transfer',nonce,id,file,title:j.title+(f.name.includes('-')?' · جزء '+(Number(f.name.match(/-(\d+)\.mp3$/)?.[1]||0)+1):''),source:j.source,seconds:f.seconds},parentOrigin);
+    });
+    if(!result.ok)throw Error(result.text);
+    transferred.add(id);button.textContent='تم حفظ المسودة';note(result.text);
+  }catch(e){button.disabled=false;button.textContent='رفع وحفظ مسودة';note(String(e.message||e));}
+}
 const selected=new Set(),rssSelected=new Set();
 let state={jobs:[],files:[]},rss=[],busy=false,lastRender='';
 const kind=()=>document.querySelector('input[name=kind]:checked').value;
@@ -88,6 +117,7 @@ function renderJobs(){
       const audio=make('audio');audio.controls=true;audio.preload='none';audio.src=url;
       const a=make('a','تنزيل MP3','action');a.href=url+'&download=1';a.download=f.filename;
       box.append(make('strong',f.filename),make('p',(f.size/1048576).toFixed(2)+' MiB · '+Math.round(f.seconds)+' ثانية'),audio,a);
+      if(embedded){const b=make('button',transferred.has(j.id+'/'+f.name)?'تم حفظ المسودة':'رفع وحفظ مسودة');b.type='button';b.disabled=transferred.has(j.id+'/'+f.name);b.onclick=()=>void transferOutput(j,f,url,b);box.append(b);}
       row.append(box);
     }
   }
